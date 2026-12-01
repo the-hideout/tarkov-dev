@@ -152,6 +152,10 @@ div.leaflet-overlay-pane > svg.leaflet-zoom-animated > g > path.off-level {
     fill-opacity: 0.02;
 }
 
+.leaflet-container.always-show-hazard-bounds .hazard-outline.not-shown {
+    display: block;
+}
+
 .not-shown {
     display: none;
 }
@@ -376,6 +380,14 @@ img.popup-item {
 .leaflet-control-raid-info {
     background-color: rgb(from var(--color-black) r g b / 0.5);
     line-height: normal;
+}
+
+/* Keep Leaflet's control positioning over the header clock's .time-wrapper rules, whatever order the stylesheets load in */
+.leaflet-control.leaflet-control-raid-info {
+    position: relative;
+    top: auto;
+    right: auto;
+    z-index: 800;
 }
 
 .leaflet-control-raid-info a {

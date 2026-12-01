@@ -62,4 +62,12 @@
     "All": "Tous",
     "None": "Aucun",
     "Search": "Cherchez"
+    "Always show snipers": "Always show snipers",
+    "Task Filter": "Task Filter",
+    "Task name": "Task name",
+    "All": "All",
+    "None": "None",
+    "Search": "Search",
+    "Always show extracts": "Always show extracts",
+    "Always show hazard outlines": "Always show hazard outlines"
 }
