@@ -84,7 +84,7 @@
         "react-i18next": "^17.0.14",
         "react-intersection-observer": "^11.0.1",
         "react-redux": "^9.3.0",
-        "react-router": "^8.4.0",
+        "react-router": "^8.5.1",
         "react-select": "^5.10.2",
         "react-simple-image-viewer": "1.2.2",
         "react-spinners": "^0.17.1",
