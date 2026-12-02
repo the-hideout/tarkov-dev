@@ -112,7 +112,7 @@ describe("persisted settings", () => {
         expect(settings.completedQuests).toEqual([]);
     });
 
-    it.each([null, "", "abc", "15x", "1.5", "Infinity", 0, -1, 1.5, 80, Number.POSITIVE_INFINITY])(
+    it.each([null, "", "abc", "15x", "1.5", "Infinity", 0, -1, 1.5, Number.POSITIVE_INFINITY])(
         "defaults invalid persisted player and dogtag levels %s",
         (value) => {
             const settings = parseGameModeSettings({ playerLevel: value, minDogtagLevel: value, prapor: 2 });
@@ -121,6 +121,25 @@ describe("persisted settings", () => {
             expect(settings.prapor).toBe(2);
         },
     );
+
+    it("keeps player levels and station levels above today's game maximums", () => {
+        localStorage.setItem(
+            "regularSettings",
+            JSON.stringify({
+                "playerLevel": 85,
+                "minDogtagLevel": "100",
+                "workbench": 4,
+                "defective-wall": 7,
+                "prapor": 5,
+            }),
+        );
+        const state = createInitialSettingsState();
+        expect(state.regular.playerLevel).toBe(85);
+        expect(state.regular.minDogtagLevel).toBe(100);
+        expect(state.regular.workbench).toBe(4);
+        expect(state.regular["defective-wall"]).toBe(7);
+        expect(state.regular.prapor).toBe(5);
+    });
 
     it("recovers individual corrupted values and keeps another mode isolated", () => {
         localStorage.setItem(
@@ -180,6 +199,19 @@ describe("persisted settings", () => {
         localStorage.setItem("Ti", '"invalid"');
         expect(localStorageReadJson("Ti", 0.03, z.number())).toBe(0.03);
     });
+
+    it("reads a single game mode key without depending on other fields", () => {
+        localStorage.setItem(
+            "regularSettings",
+            JSON.stringify({ "hideout-management": "12", "intelligence-center": -1, "playerLevel": "broken" }),
+        );
+        expect(localStorageReadJsonGameMode("hideout-management", 0)).toBe(12);
+        // a present but invalid value falls back to the field's schema default
+        expect(localStorageReadJsonGameMode("intelligence-center", 3)).toBe(3);
+        expect(localStorageReadJsonGameMode("crafting", 7)).toBe(7);
+        localStorage.setItem("regularSettings", "[]");
+        expect(localStorageReadJsonGameMode("crafting", 7)).toBe(7);
+    });
 });
 
 describe("numeric input parsing", () => {
@@ -188,10 +220,11 @@ describe("numeric input parsing", () => {
         [" 23 ", 23],
         ["01", 1],
         ["79", 79],
+        ["100", 100],
     ])("parses %s", (input, expected) => {
         expect(parseLevelInput(String(input))).toBe(expected);
     });
-    it.each(["", " ", "-1", "0", "80", "1.5", "1e1", "1a", "Infinity", "NaN"])("rejects %s", (input) => {
+    it.each(["", " ", "-1", "0", "1.5", "1e1", "1a", "Infinity", "NaN"])("rejects %s", (input) => {
         expect(parseLevelInput(input)).toBeUndefined();
     });
 });
@@ -206,6 +239,27 @@ describe("player positions", () => {
         expect(state.playerPosition).toBeNull();
         expect(createInitialSettingsState().playerPosition).toBeNull();
     });
+    it("keeps only map, position and rotation from socket messages", () => {
+        const message = {
+            type: "playerPosition",
+            map: "woods",
+            position: { x: 1, y: 2, z: 3, extra: true },
+            rotation: 90,
+            extra: "value",
+        };
+        const state = settingsReducer(undefined, setPlayerPosition(message as never));
+        const expected = { map: "woods", position: { x: 1, y: 2, z: 3 }, rotation: 90 };
+        expect(state.playerPosition).toEqual(expected);
+        expect(JSON.parse(localStorage.getItem("playerPosition") ?? "null")).toEqual(expected);
+    });
+
+    it("ignores malformed socket positions", () => {
+        const position = { map: "woods", position: { x: 1, y: 2, z: 3 } };
+        let state = settingsReducer(undefined, setPlayerPosition(position));
+        state = settingsReducer(state, setPlayerPosition({ map: "woods", position: { x: 1 } } as never));
+        expect(state.playerPosition).toEqual(position);
+    });
+
     it.each([
         { map: "woods", position: { x: 1, y: 2 } },
         { map: "woods", position: { x: "1", y: 2, z: 3 } },
@@ -286,7 +340,7 @@ describe("TarkovTracker progress", () => {
         expect(store.getState().settings.regular.playerLevel).toBe(15);
     });
 
-    it("rejects HTTP failures and malformed responses", async () => {
+    it("rejects HTTP failures and responses without data", async () => {
         const store = trackerStore();
         rstest.stubGlobal(
             "fetch",
@@ -296,15 +350,82 @@ describe("TarkovTracker progress", () => {
         expect(store.getState().settings.error).toContain("403");
         rstest.stubGlobal(
             "fetch",
-            rstest.fn(
-                async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, playerLevel: "15" } })),
-            ),
+            rstest.fn(async () => new Response(JSON.stringify({ data: null }))),
         );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
         expect(store.getState().settings.progressStatus).toBe("failed");
         expect(store.getState().settings.error).toBeTypeOf("string");
         expect(store.getState().settings.regular.playerLevel).toBe(72);
         expect(tarkovTrackerResponseSchema.safeParse({ data: null }).success).toBe(false);
+    });
+
+    it("accepts player levels above today's cap", async () => {
+        const store = trackerStore();
+        store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, playerLevel: 80 } }))),
+        );
+        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+        expect(store.getState().settings.progressStatus).toBe("succeeded");
+        expect(store.getState().settings.regular.playerLevel).toBe(80);
+    });
+
+    it("applies the rest of a response when individual fields are malformed", async () => {
+        const store = trackerStore();
+        store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        store.dispatch(setPlayerLevel(15));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(
+                async () =>
+                    new Response(
+                        JSON.stringify({
+                            data: {
+                                playerLevel: "15x",
+                                pmcFaction: " bear ",
+                                tasksProgress: [
+                                    { id: "complete-task", complete: true, failed: null },
+                                    { complete: true },
+                                    "garbage",
+                                ],
+                                taskObjectivesProgress: [
+                                    { id: "fractional-objective", count: 2.6, complete: null },
+                                    { id: "bad-count", count: -1 },
+                                ],
+                                hideoutModulesProgress: null,
+                            },
+                        }),
+                    ),
+            ),
+        );
+        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+        const settings = store.getState().settings;
+        expect(settings.progressStatus).toBe("succeeded");
+        expect(settings.regular.playerLevel).toBe(15);
+        expect(settings.regular.pmcFaction).toBe("BEAR");
+        expect(settings.regular.completedQuests).toEqual(["complete-task"]);
+        expect(settings.regular.failedQuests).toEqual([]);
+        expect(settings.regular.objectivesCompletionProgress).toEqual({ "fractional-objective": 3 });
+        expect(settings.regular.workbench).toBe(0);
+    });
+
+    it("keeps the current faction when the response faction is unknown", async () => {
+        const store = trackerStore();
+        store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+        );
+        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(
+                async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, pmcFaction: "SCAV" } })),
+            ),
+        );
+        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+        expect(store.getState().settings.regular.pmcFaction).toBe("USEC");
     });
 
     it("does not request progress for an empty or invalid token", async () => {

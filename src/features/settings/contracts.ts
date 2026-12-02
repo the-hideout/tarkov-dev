@@ -4,19 +4,16 @@ export const gameModeSchema = z.enum(["regular", "pve", "pvp-season"]);
 export const tarkovTrackerDomainSchema = z.enum(["tarkovtracker.io", "tarkovtracker.org"]);
 export const pmcFactionSchema = z.enum(["NONE", "USEC", "BEAR"]);
 
-// The game's playerLevels table currently contains levels 1 through 79.
-export const MAX_PLAYER_LEVEL = 79;
-export const playerLevelSchema = z.number().int().min(1).max(MAX_PLAYER_LEVEL);
+// No upper bound: the level cap comes from live game data and can change with game updates.
+export const playerLevelSchema = z.number().int().min(1);
 export const levelInputSchema = z.string().trim().regex(/^\d+$/).transform(Number).pipe(playerLevelSchema);
 const storedPlayerLevelSchema = z.union([playerLevelSchema, levelInputSchema]);
 const nonnegativeIntegerSchema = z.number().int().nonnegative();
-const storedNonnegativeInteger = (max: number) =>
-    z
-        .union([
-            nonnegativeIntegerSchema,
-            z.string().trim().regex(/^\d+$/).transform(Number).pipe(nonnegativeIntegerSchema),
-        ])
-        .pipe(nonnegativeIntegerSchema.max(max));
+// No upper bound: station/trader/skill maximums come from live game data and can change with game updates.
+const storedNonnegativeInteger = z.union([
+    nonnegativeIntegerSchema,
+    z.string().trim().regex(/^\d+$/).transform(Number).pipe(nonnegativeIntegerSchema),
+]);
 
 export function parseLevelInput(text: string): number | undefined {
     const result = levelInputSchema.safeParse(text);
@@ -24,51 +21,51 @@ export function parseLevelInput(text: string): number | undefined {
 }
 
 export const traderLevelSchema = z.object({
-    prapor: storedNonnegativeInteger(4).catch(4),
-    therapist: storedNonnegativeInteger(4).catch(4),
-    fence: storedNonnegativeInteger(1).catch(0),
-    skier: storedNonnegativeInteger(4).catch(4),
-    peacekeeper: storedNonnegativeInteger(4).catch(4),
-    mechanic: storedNonnegativeInteger(4).catch(4),
-    ragman: storedNonnegativeInteger(4).catch(4),
-    jaeger: storedNonnegativeInteger(4).catch(4),
-    ref: storedNonnegativeInteger(4).catch(4),
+    prapor: storedNonnegativeInteger.catch(4),
+    therapist: storedNonnegativeInteger.catch(4),
+    fence: storedNonnegativeInteger.catch(0),
+    skier: storedNonnegativeInteger.catch(4),
+    peacekeeper: storedNonnegativeInteger.catch(4),
+    mechanic: storedNonnegativeInteger.catch(4),
+    ragman: storedNonnegativeInteger.catch(4),
+    jaeger: storedNonnegativeInteger.catch(4),
+    ref: storedNonnegativeInteger.catch(4),
 });
 
 export const stationLevelSchema = z.object({
-    "bitcoin-farm": storedNonnegativeInteger(3).catch(3),
-    "booze-generator": storedNonnegativeInteger(1).catch(1),
-    "christmas-tree": storedNonnegativeInteger(1).catch(1),
-    "intelligence-center": storedNonnegativeInteger(3).catch(3),
-    "lavatory": storedNonnegativeInteger(3).catch(3),
-    "medstation": storedNonnegativeInteger(3).catch(3),
-    "nutrition-unit": storedNonnegativeInteger(3).catch(3),
-    "water-collector": storedNonnegativeInteger(3).catch(3),
-    "workbench": storedNonnegativeInteger(3).catch(3),
-    "solar-power": storedNonnegativeInteger(1).catch(0),
-    "air-filtering-unit": storedNonnegativeInteger(1).catch(0),
-    "cultist-circle": storedNonnegativeInteger(1).catch(0),
-    "defective-wall": storedNonnegativeInteger(6).catch(0),
-    "gear-rack": storedNonnegativeInteger(3).catch(0),
-    "generator": storedNonnegativeInteger(3).catch(0),
-    "gym": storedNonnegativeInteger(1).catch(0),
-    "hall-of-fame": storedNonnegativeInteger(3).catch(0),
-    "heating": storedNonnegativeInteger(3).catch(0),
-    "illumination": storedNonnegativeInteger(3).catch(0),
-    "library": storedNonnegativeInteger(1).catch(0),
-    "rest-space": storedNonnegativeInteger(3).catch(0),
-    "scav-case": storedNonnegativeInteger(1).catch(0),
-    "security": storedNonnegativeInteger(3).catch(0),
-    "shooting-range": storedNonnegativeInteger(3).catch(0),
-    "stash": storedNonnegativeInteger(4).catch(0),
-    "vents": storedNonnegativeInteger(3).catch(0),
-    "weapon-rack": storedNonnegativeInteger(3).catch(0),
+    "bitcoin-farm": storedNonnegativeInteger.catch(3),
+    "booze-generator": storedNonnegativeInteger.catch(1),
+    "christmas-tree": storedNonnegativeInteger.catch(1),
+    "intelligence-center": storedNonnegativeInteger.catch(3),
+    "lavatory": storedNonnegativeInteger.catch(3),
+    "medstation": storedNonnegativeInteger.catch(3),
+    "nutrition-unit": storedNonnegativeInteger.catch(3),
+    "water-collector": storedNonnegativeInteger.catch(3),
+    "workbench": storedNonnegativeInteger.catch(3),
+    "solar-power": storedNonnegativeInteger.catch(0),
+    "air-filtering-unit": storedNonnegativeInteger.catch(0),
+    "cultist-circle": storedNonnegativeInteger.catch(0),
+    "defective-wall": storedNonnegativeInteger.catch(0),
+    "gear-rack": storedNonnegativeInteger.catch(0),
+    "generator": storedNonnegativeInteger.catch(0),
+    "gym": storedNonnegativeInteger.catch(0),
+    "hall-of-fame": storedNonnegativeInteger.catch(0),
+    "heating": storedNonnegativeInteger.catch(0),
+    "illumination": storedNonnegativeInteger.catch(0),
+    "library": storedNonnegativeInteger.catch(0),
+    "rest-space": storedNonnegativeInteger.catch(0),
+    "scav-case": storedNonnegativeInteger.catch(0),
+    "security": storedNonnegativeInteger.catch(0),
+    "shooting-range": storedNonnegativeInteger.catch(0),
+    "stash": storedNonnegativeInteger.catch(0),
+    "vents": storedNonnegativeInteger.catch(0),
+    "weapon-rack": storedNonnegativeInteger.catch(0),
 });
 
 export const skillLevelSchema = z.object({
-    "crafting": storedNonnegativeInteger(51).catch(0),
-    "hideout-management": storedNonnegativeInteger(51).catch(0),
-    "metabolism": storedNonnegativeInteger(51).catch(0),
+    "crafting": storedNonnegativeInteger.catch(0),
+    "hideout-management": storedNonnegativeInteger.catch(0),
+    "metabolism": storedNonnegativeInteger.catch(0),
 });
 
 export const traderKeySchema = traderLevelSchema.keyof();
@@ -108,25 +105,59 @@ export const playerPositionSchema = z.object({
     rotation: z.number().optional(),
 });
 
+// TarkovTracker responses are parsed leniently: one malformed field or entry must not reject the
+// whole sync. Only the top-level { data: {...} } shape is required.
+const lenientBoolean = z.boolean().catch(false);
+const lenientCount = z
+    .number()
+    .finite()
+    .nonnegative()
+    .transform((count) => Math.round(count))
+    .catch(0);
+
+function lenientArray<T extends z.ZodType>(entrySchema: T) {
+    return z
+        .array(z.unknown())
+        .catch([])
+        .transform((entries) =>
+            entries.flatMap((entry) => {
+                const result = entrySchema.safeParse(entry);
+                return result.success ? [result.data as z.output<T>] : [];
+            }),
+        );
+}
+
 export const tarkovTrackerResponseSchema = z.object({
     data: z.object({
-        tasksProgress: z.array(
+        tasksProgress: lenientArray(
             z.object({
                 id: z.string(),
-                complete: z.boolean().optional(),
-                invalid: z.boolean().optional(),
-                failed: z.boolean().optional(),
+                complete: lenientBoolean,
+                invalid: lenientBoolean,
+                failed: lenientBoolean,
             }),
         ),
-        taskObjectivesProgress: z.array(
+        taskObjectivesProgress: lenientArray(
             z.object({
                 id: z.string(),
-                complete: z.boolean().optional(),
-                count: nonnegativeIntegerSchema.optional(),
+                complete: lenientBoolean,
+                count: lenientCount,
             }),
         ),
-        playerLevel: playerLevelSchema,
-        pmcFaction: pmcFactionSchema,
-        hideoutModulesProgress: z.array(z.object({ id: z.string(), complete: z.boolean().optional() })),
+        // undefined means "keep the current value"
+        playerLevel: z
+            .number()
+            .finite()
+            .transform((level) => Math.round(level))
+            .pipe(playerLevelSchema)
+            .optional()
+            .catch(undefined),
+        pmcFaction: z
+            .string()
+            .transform((faction) => faction.trim().toUpperCase())
+            .pipe(pmcFactionSchema)
+            .optional()
+            .catch(undefined),
+        hideoutModulesProgress: lenientArray(z.object({ id: z.string(), complete: lenientBoolean })),
     }),
 });

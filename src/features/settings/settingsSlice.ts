@@ -21,13 +21,25 @@ import {
     tarkovTrackerResponseSchema,
 } from "./contracts";
 
+const unknownJsonSchema = z.unknown();
+
 export function localStorageReadJsonGameMode<K extends keyof GameModeSettings>(
     key: K,
     defaultValue: GameModeSettings[K],
 ): GameModeSettings[K] {
     const gameMode = localStorageReadJson("gameMode", "regular", gameModeSchema);
-    const stored = localStorageReadJson(`${gameMode}Settings`, {}, z.record(z.string(), z.unknown()));
-    return Object.prototype.hasOwnProperty.call(stored, key) ? parseGameModeSettings(stored)[key] : defaultValue;
+    const stored: unknown = localStorageReadJson(`${gameMode}Settings`, null, unknownJsonSchema);
+    if (
+        !stored ||
+        typeof stored !== "object" ||
+        Array.isArray(stored) ||
+        !Object.prototype.hasOwnProperty.call(stored, key)
+    ) {
+        return defaultValue;
+    }
+    // Validate only the requested key: this runs per item in flea-fee calculations, so parsing the
+    // whole settings object here is too slow. Invalid values fall back to the field's schema default.
+    return gameModeSettingsSchema.shape[key].parse((stored as Record<string, unknown>)[key]) as GameModeSettings[K];
 }
 
 export function localStorageWriteJsonGameMode<K extends keyof GameModeSettings>(
@@ -67,8 +79,8 @@ interface SettingsThunkState {
 export interface TarkovTrackerProgress {
     gameMode: GameMode;
     domain: TarkovTrackerDomain;
-    playerLevel: number;
-    pmcFaction: GameModeSettings["pmcFaction"];
+    playerLevel: number | undefined;
+    pmcFaction: GameModeSettings["pmcFaction"] | undefined;
     hideout: Partial<Record<StationKey, number>>;
     quests: string[];
     questsFailed: string[];
@@ -203,8 +215,17 @@ const settingsSlice = createSlice({
             localStorageWriteJson("hide-remote-control", state.hideRemoteControl);
         },
         setPlayerPosition: (state, action: PayloadAction<PlayerPosition | null>) => {
-            state.playerPosition = action.payload;
-            localStorageWriteJson("playerPosition", action.payload);
+            let position: PlayerPosition | null = null;
+            if (action.payload !== null) {
+                // Socket messages carry extra fields; keep only map, position and rotation.
+                const result = playerPositionSchema.safeParse(action.payload);
+                if (!result.success) {
+                    return;
+                }
+                position = result.data;
+            }
+            state.playerPosition = position;
+            localStorageWriteJson("playerPosition", position);
         },
         setGameMode: (state, action: PayloadAction<GameMode>) => {
             state.gameMode = action.payload;
@@ -264,8 +285,12 @@ const settingsSlice = createSlice({
             settings.failedQuests = progress.questsFailed;
             settings.objectivesCompleted = progress.objectivesCompleted;
             settings.objectivesCompletionProgress = progress.objectivesCompletionProgress;
-            settings.playerLevel = progress.playerLevel;
-            settings.pmcFaction = progress.pmcFaction;
+            if (progress.playerLevel !== undefined) {
+                settings.playerLevel = progress.playerLevel;
+            }
+            if (progress.pmcFaction !== undefined) {
+                settings.pmcFaction = progress.pmcFaction;
+            }
             Object.assign(settings, progress.hideout);
             localStorageWriteJson(`${progress.gameMode}Settings`, settings);
         });

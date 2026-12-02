@@ -4,12 +4,14 @@ import { localStorageReadJsonGameMode } from "#src/features/settings/settingsSli
 
 // https://escapefromtarkov.gamepedia.com/Trading#Flea_Market
 
+const feeFactorSchema = z.number().nonnegative();
+
 export default function fleaMarketFee(basePrice, sellPrice, options = {}) {
     const count = options.count ?? 1;
     const intelligenceCenter = options.intelligenceCenter ?? localStorageReadJsonGameMode("intelligence-center", 3);
     const hideoutManagement = options.hideoutManagement ?? localStorageReadJsonGameMode("hideout-management", 0);
-    const Ti = options.Ti ?? localStorageReadJson("Ti", 0.03, z.number().nonnegative());
-    const Tr = options.Tr ?? localStorageReadJson("Tr", 0.03, z.number().nonnegative());
+    const Ti = options.Ti ?? localStorageReadJson("Ti", 0.03, feeFactorSchema);
+    const Tr = options.Tr ?? localStorageReadJson("Tr", 0.03, feeFactorSchema);
     let V0 = basePrice;
     let VR = sellPrice;
     //let Ti = 0.05;
