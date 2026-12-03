@@ -106,7 +106,8 @@ export const playerPositionSchema = z.object({
 });
 
 // TarkovTracker responses are parsed leniently: one malformed field or entry must not reject the
-// whole sync. Only the top-level { data: {...} } shape is required.
+// whole sync. The { data: {...} } shape and the three progress arrays are required, though: a
+// missing array must fail the fetch rather than wipe the user's saved progress.
 const lenientBoolean = z.boolean().catch(false);
 const lenientCount = z
     .number()
@@ -116,15 +117,12 @@ const lenientCount = z
     .catch(0);
 
 function lenientArray<T extends z.ZodType>(entrySchema: T) {
-    return z
-        .array(z.unknown())
-        .catch([])
-        .transform((entries) =>
-            entries.flatMap((entry) => {
-                const result = entrySchema.safeParse(entry);
-                return result.success ? [result.data as z.output<T>] : [];
-            }),
-        );
+    return z.array(z.unknown()).transform((entries) =>
+        entries.flatMap((entry) => {
+            const result = entrySchema.safeParse(entry);
+            return result.success ? [result.data as z.output<T>] : [];
+        }),
+    );
 }
 
 export const tarkovTrackerResponseSchema = z.object({

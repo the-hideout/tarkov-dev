@@ -393,7 +393,11 @@ describe("TarkovTracker progress", () => {
                                     { id: "fractional-objective", count: 2.6, complete: null },
                                     { id: "bad-count", count: -1 },
                                 ],
-                                hideoutModulesProgress: null,
+                                hideoutModulesProgress: [
+                                    { id: "workbench-1", complete: true },
+                                    null,
+                                    { complete: true },
+                                ],
                             },
                         }),
                     ),
@@ -407,7 +411,47 @@ describe("TarkovTracker progress", () => {
         expect(settings.regular.completedQuests).toEqual(["complete-task"]);
         expect(settings.regular.failedQuests).toEqual([]);
         expect(settings.regular.objectivesCompletionProgress).toEqual({ "fractional-objective": 3 });
-        expect(settings.regular.workbench).toBe(0);
+        expect(settings.regular.workbench).toBe(1);
+    });
+
+    it.each(["tasksProgress", "taskObjectivesProgress", "hideoutModulesProgress"])(
+        "fails without touching saved progress when %s is missing or not an array",
+        async (field) => {
+            const store = trackerStore();
+            store.dispatch(setTarkovTrackerAPIKey("API_token"));
+            rstest.stubGlobal(
+                "fetch",
+                rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+            );
+            await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+            const saved = store.getState().settings.regular;
+            const savedStorage = localStorage.getItem("regularSettings");
+            for (const value of [undefined, null, {}]) {
+                rstest.stubGlobal(
+                    "fetch",
+                    rstest.fn(
+                        async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, [field]: value } })),
+                    ),
+                );
+                await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+                expect(store.getState().settings.progressStatus).toBe("failed");
+                expect(store.getState().settings.regular).toEqual(saved);
+                expect(localStorage.getItem("regularSettings")).toBe(savedStorage);
+            }
+        },
+    );
+
+    it("fails a response containing only playerLevel and pmcFaction", async () => {
+        const store = trackerStore();
+        store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify({ data: { playerLevel: 50, pmcFaction: "BEAR" } }))),
+        );
+        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+        expect(store.getState().settings.progressStatus).toBe("failed");
+        expect(store.getState().settings.regular.playerLevel).toBe(72);
+        expect(store.getState().settings.regular.workbench).toBe(3);
     });
 
     it("keeps the current faction when the response faction is unknown", async () => {
