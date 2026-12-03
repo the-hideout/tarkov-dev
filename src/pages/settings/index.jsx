@@ -21,7 +21,8 @@ import {
     toggleHideDogtagBarters,
     setGameMode,
     setTarkovTrackerDomain,
-} from "#src/features/settings/settingsSlice.mjs";
+} from "#src/features/settings/settingsSlice";
+import { parseLevelInput } from "#src/features/settings/contracts";
 import useHideoutData from "#src/features/hideout/index.js";
 import useTradersData from "#src/features/traders/index.js";
 
@@ -202,7 +203,10 @@ function Settings() {
                         type="text"
                         placeholder={t("Level")}
                         onChange={(event) => {
-                            dispatch(setPlayerLevel(event.target.value));
+                            const level = parseLevelInput(event.target.value);
+                            if (level !== undefined) {
+                                dispatch(setPlayerLevel(level));
+                            }
                         }}
                         isDisabled={useTarkovTracker}
                     />
@@ -307,16 +311,13 @@ function Settings() {
                         defaultValue={useSelector((state) => state.settings[state.settings.gameMode].minDogtagLevel)}
                         type="text"
                         inputMode="numeric"
-                        placeholder={"1-72"}
+                        placeholder={t("Level")}
                         onChange={(event) => {
-                            if (!event.target.value) {
-                                event.target.value = "1";
-                            }
                             event.target.value = event.target.value.replaceAll(/[^0-9]/g, "");
-                            if (!event.target.value) {
-                                event.target.value = "1";
+                            const level = parseLevelInput(event.target.value);
+                            if (level !== undefined) {
+                                dispatch(setMinDogtagLevel(level));
                             }
-                            dispatch(setMinDogtagLevel(event.target.value));
                         }}
                         tooltip={
                             <div>
