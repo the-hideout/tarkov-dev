@@ -83,6 +83,7 @@ export interface TarkovTrackerProgress {
     pmcFaction: GameModeSettings["pmcFaction"] | undefined;
     hideout: Partial<Record<StationKey, number>>;
     quests: string[];
+    acceptedQuests: string[] | null;
     questsFailed: string[];
     objectivesCompleted: string[];
     objectivesCompletionProgress: Record<string, number>;
@@ -148,7 +149,11 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         throw new Error(`TarkovTracker request failed (${response.status})`);
     }
     const rawResponse: unknown = await response.json();
-    const { data: progress } = tarkovTrackerResponseSchema.parse(rawResponse);
+    const { data: progress, meta } = tarkovTrackerResponseSchema.parse(rawResponse);
+    const expectedMode = { "regular": "pvp", "pve": "pve", "pvp-season": "seasonal" }[gameMode];
+    if (meta?.supportsTaskAcceptance === true && meta.gameMode !== expectedMode) {
+        throw new Error("TarkovTracker token does not match the selected game mode");
+    }
     const result: TarkovTrackerProgress = {
         gameMode,
         domain,
@@ -156,6 +161,12 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         pmcFaction: progress.pmcFaction,
         hideout: {},
         quests: progress.tasksProgress.filter((task) => task.complete).map((task) => task.id),
+        acceptedQuests:
+            meta?.supportsTaskAcceptance === true
+                ? progress.tasksProgress
+                      .filter((task) => task.active === true && !task.complete && !task.failed && !task.invalid)
+                      .map((task) => task.id)
+                : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress
             .filter((objective) => objective.complete)
@@ -187,7 +198,11 @@ const settingsSlice = createSlice({
     initialState: createInitialSettingsState,
     reducers: {
         setTarkovTrackerAPIKey: (state, action: PayloadAction<string>) => {
-            state[state.gameMode].tarkovTrackerAPIKey = action.payload;
+            const settings = state[state.gameMode];
+            if (settings.tarkovTrackerAPIKey !== action.payload) {
+                settings.acceptedQuests = null;
+            }
+            settings.tarkovTrackerAPIKey = action.payload;
             persistCurrentGameModeSettings(state);
         },
         setPlayerLevel: (state, action: PayloadAction<number>) => {
@@ -245,6 +260,7 @@ const settingsSlice = createSlice({
             localStorageWriteJson("tarkovTrackerDomain", action.payload);
             for (const mode of gameModeSchema.options) {
                 state[mode].tarkovTrackerAPIKey = "";
+                state[mode].acceptedQuests = null;
                 localStorageWriteJson(`${mode}Settings`, state[mode]);
             }
         },
@@ -282,6 +298,7 @@ const settingsSlice = createSlice({
             }
             const settings = state[progress.gameMode];
             settings.completedQuests = progress.quests;
+            settings.acceptedQuests = progress.acceptedQuests;
             settings.failedQuests = progress.questsFailed;
             settings.objectivesCompleted = progress.objectivesCompleted;
             settings.objectivesCompletionProgress = progress.objectivesCompletionProgress;

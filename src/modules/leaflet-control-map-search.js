@@ -334,7 +334,7 @@ L.Control.MapSearch = L.Control.extend({
         this.options.tasks = tasks;
         this.taskListDiv.replaceChildren();
         for (const task of tasks) {
-            if (this.options.onlyActiveTasks && !task.active) {
+            if (this.options.onlyActiveTasks && !task.activeOnMap) {
                 continue;
             }
             const taskLabel = L.DomUtil.create("label", "maps-search-wrapper-task-label", this.taskListDiv);

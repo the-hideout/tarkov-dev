@@ -1702,7 +1702,7 @@ function Map() {
         const hiddenTasks = mapSettingsRef.current.hiddenTasks ?? [];
         const getMarkerClass = (quest, objective) => {
             const classes = [];
-            if (quest.active && !objective.complete) {
+            if (quest.activeOnMap && !objective.complete) {
                 classes.push("active-quest-marker");
             } else {
                 classes.push("inactive-quest-marker");
