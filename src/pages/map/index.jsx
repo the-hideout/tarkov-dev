@@ -1700,17 +1700,11 @@ function Map() {
         const questObjectives = L.layerGroup();
         const questSet = new Set();
         const hiddenTasks = mapSettingsRef.current.hiddenTasks ?? [];
+        const getObjectiveClass = (quest, objective) =>
+            quest.activeOnMap && !objective.complete ? "active-quest-marker" : "inactive-quest-marker";
         const getMarkerClass = (quest, objective) => {
-            const classes = [];
-            if (quest.activeOnMap && !objective.complete) {
-                classes.push("active-quest-marker");
-            } else {
-                classes.push("inactive-quest-marker");
-            }
-            if (hiddenTasks.includes(quest.id)) {
-                classes.push("hidden-task");
-            }
-            return classes.join(" ");
+            const statusClass = getObjectiveClass(quest, objective);
+            return hiddenTasks.includes(quest.id) ? statusClass + " hidden-task" : statusClass;
         };
         for (const quest of quests) {
             for (const obj of quest.objectives) {
@@ -1770,7 +1764,7 @@ function Map() {
                         const rect = L.polygon(outlineToPoly(zone.outline), {
                             color: "#e5e200",
                             weight: 1,
-                            className: "not-shown",
+                            className: "not-shown " + getObjectiveClass(quest, obj),
                         });
                         const zoneIcon = L.icon({
                             iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_objective.png`,
