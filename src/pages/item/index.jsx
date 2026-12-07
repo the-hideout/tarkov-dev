@@ -840,33 +840,35 @@ The max profitable price is impacted by the intel center and hideout management 
                                 )}
                             </>,
                         )}
-                        <div className="information-content">
-                            {!hidePriceHistory && <PriceGraph item={currentItemData} days={priceDays} />}
-                            <div className="item-price-stats">
-                                <div className="item-price-stat">
-                                    {t("Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %", {
-                                        changeLast48h: currentItemData.changeLast48h,
-                                        changeLast48Percent: currentItemData.changeLast48hPercent,
-                                    })}
-                                </div>
-                                <div className="item-price-stat">
-                                    {t("Lowest scanned price last 24h: {{low24hPrice}}", {
-                                        low24hPrice: formatPrice(currentItemData.low24hPrice),
-                                    })}
-                                </div>
-                                <div className="item-price-stat">
-                                    {t("Highest scanned price last 24h: {{high24hPrice}}", {
-                                        high24hPrice: formatPrice(currentItemData.high24hPrice),
-                                    })}
-                                </div>
-                                <div className="item-price-stat" title={date.toLocaleString(i18n.language)}>
-                                    {t("Updated: {{val, relativetime}}", {
-                                        val: relativeTime[0],
-                                        range: relativeTime[1],
-                                    })}
+                        {!hidePriceHistory && (
+                            <div className="information-content">
+                                <PriceGraph item={currentItemData} days={priceDays} />
+                                <div className="item-price-stats">
+                                    <div className="item-price-stat">
+                                        {t("Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %", {
+                                            changeLast48h: currentItemData.changeLast48h,
+                                            changeLast48Percent: currentItemData.changeLast48hPercent,
+                                        })}
+                                    </div>
+                                    <div className="item-price-stat">
+                                        {t("Lowest scanned price last 24h: {{low24hPrice}}", {
+                                            low24hPrice: formatPrice(currentItemData.low24hPrice),
+                                        })}
+                                    </div>
+                                    <div className="item-price-stat">
+                                        {t("Highest scanned price last 24h: {{high24hPrice}}", {
+                                            high24hPrice: formatPrice(currentItemData.high24hPrice),
+                                        })}
+                                    </div>
+                                    <div className="item-price-stat" title={date.toLocaleString(i18n.language)}>
+                                        {t("Updated: {{val, relativetime}}", {
+                                            val: relativeTime[0],
+                                            range: relativeTime[1],
+                                        })}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 )}
 
