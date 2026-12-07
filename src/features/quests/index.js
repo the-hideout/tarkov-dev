@@ -65,9 +65,9 @@ export const selectQuestsWithActive = createSelector(
     [selectQuests, selectTraders, selectItems, selectGameModeSettings, selectGameMode],
     (quests, traders, items, gameModeSettings, gameMode) => {
         const settings = { gameMode, [gameMode]: gameModeSettings };
-        const acceptedQuests =
-            gameModeSettings.useTarkovTracker && gameModeSettings.acceptedQuests != null
-                ? new Set(gameModeSettings.acceptedQuests)
+        const trackerAvailableQuests =
+            gameModeSettings.useTarkovTracker && gameModeSettings.trackerAvailableQuests != null
+                ? new Set(gameModeSettings.trackerAvailableQuests)
                 : null;
         const questStatus = {
             complete: (id) => {
@@ -110,11 +110,7 @@ export const selectQuestsWithActive = createSelector(
                             console.log(`Unrecognized task status: ${status}`);
                             continue;
                         }
-                        if (
-                            status === "active" && acceptedQuests !== null
-                                ? acceptedQuests.has(req.task.id)
-                                : questStatus[status](req.task.id)
-                        ) {
+                        if (questStatus[status](req.task.id)) {
                             reqSatisfied = true;
                             break;
                         }
@@ -162,7 +158,7 @@ export const selectQuestsWithActive = createSelector(
                 })
                 .filter(Boolean);
             quest.active = questStatus.active(quest.id);
-            quest.activeOnMap = acceptedQuests?.has(quest.id) ?? quest.active;
+            quest.activeOnMap = trackerAvailableQuests?.has(quest.id) ?? quest.active;
             const rewardKeys = ["startRewards", "finishRewards", "failureOutcome"];
             for (const rewardKey of rewardKeys) {
                 quest[rewardKey] = { ...quest[rewardKey] };

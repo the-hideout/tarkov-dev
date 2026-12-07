@@ -280,7 +280,7 @@ describe("TarkovTracker progress", () => {
             async () =>
                 new Response(
                     JSON.stringify({
-                        meta: { supportsTaskAcceptance: true, gameMode: "pvp" },
+                        meta: { taskView: "tracker-availability", gameMode: "pvp" },
                         data: {
                             ...trackerResponse.data,
                             tasksProgress: [
@@ -297,11 +297,11 @@ describe("TarkovTracker progress", () => {
         );
         rstest.stubGlobal("fetch", fetch);
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.acceptedQuests).toEqual(["accepted"]);
-        expect(createInitialSettingsState().regular.acceptedQuests).toEqual(["accepted"]);
-        expect(store.getState().settings.pve.acceptedQuests).toBeNull();
+        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["accepted"]);
+        expect(createInitialSettingsState().regular.trackerAvailableQuests).toEqual(["accepted"]);
+        expect(store.getState().settings.pve.trackerAvailableQuests).toBeNull();
         store.dispatch(setTarkovTrackerAPIKey("API_changed"));
-        expect(store.getState().settings.regular.acceptedQuests).toBeNull();
+        expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
     });
 
     it("rejects acceptance from a token for another mode", async () => {
@@ -315,14 +315,14 @@ describe("TarkovTracker progress", () => {
                     new Response(
                         JSON.stringify({
                             ...trackerResponse,
-                            meta: { supportsTaskAcceptance: true, gameMode: "pvp" },
+                            meta: { taskView: "tracker-availability", gameMode: "pvp" },
                         }),
                     ),
             ),
         );
         await store.dispatch(fetchTarkovTrackerProgress("PVP_token"));
         expect(store.getState().settings.progressStatus).toBe("failed");
-        expect(store.getState().settings["pvp-season"].acceptedQuests).toBeNull();
+        expect(store.getState().settings["pvp-season"].trackerAvailableQuests).toBeNull();
     });
 
     it("distinguishes a supported empty active set from an older server", async () => {
@@ -334,16 +334,16 @@ describe("TarkovTracker progress", () => {
                 new Response(
                     JSON.stringify({
                         ...trackerResponse,
-                        meta: { supportsTaskAcceptance: true, gameMode: "pvp" },
+                        meta: { taskView: "tracker-availability", gameMode: "pvp" },
                     }),
                 ),
             )
             .mockResolvedValueOnce(new Response(JSON.stringify(trackerResponse)));
         rstest.stubGlobal("fetch", fetch);
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.acceptedQuests).toEqual([]);
+        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual([]);
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.acceptedQuests).toBeNull();
+        expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
     });
     it("sets loading immediately and saves completed progress with all supported station keys", async () => {
         const store = trackerStore();

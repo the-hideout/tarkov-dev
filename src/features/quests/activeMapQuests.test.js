@@ -17,7 +17,7 @@ function quest(id, taskRequirements = []) {
     };
 }
 
-function questsWithStatus(acceptedQuests, useTarkovTracker = true) {
+function questsWithStatus(trackerAvailableQuests, useTarkovTracker = true) {
     const tasks = [
         quest("accepted"),
         quest("available"),
@@ -29,17 +29,23 @@ function questsWithStatus(acceptedQuests, useTarkovTracker = true) {
         traders: { data: [] },
         settings: {
             gameMode: "regular",
-            regular: { useTarkovTracker, acceptedQuests, playerLevel: 10, completedQuests: [], failedQuests: [] },
+            regular: {
+                useTarkovTracker,
+                trackerAvailableQuests,
+                playerLevel: 10,
+                completedQuests: [],
+                failedQuests: [],
+            },
         },
     }).map(({ id, active, activeOnMap }) => [id, active, activeOnMap]);
 }
 
 describe("map quest acceptance", () => {
-    it("marks only accepted quests while preserving availability for browsing", () => {
+    it("takes map availability from Tracker while preserving legacy browsing", () => {
         expect(questsWithStatus(["accepted"])).toEqual([
             ["accepted", true, true],
             ["available", true, false],
-            ["dependent", false, false],
+            ["dependent", true, false],
         ]);
     });
 
