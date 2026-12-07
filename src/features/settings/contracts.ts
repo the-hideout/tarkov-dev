@@ -146,7 +146,7 @@ export const tarkovTrackerResponseSchema = z.object({
                 complete: lenientBoolean,
                 invalid: lenientBoolean,
                 failed: lenientBoolean,
-                active: z.boolean().optional().catch(undefined),
+                active: lenientBoolean,
             }),
         ),
         taskObjectivesProgress: lenientArray(

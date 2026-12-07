@@ -128,6 +128,7 @@ const persistCurrentGameModeSettings = (state: SettingsState) => {
 };
 
 const trackerMode = { "regular": "pvp", "pve": "pve", "pvp-season": "seasonal" } as const;
+// Last token validated per game mode, kept per store (getState is stable per store) so /token runs once per key
 const validatedTrackerTokens = new WeakMap<() => SettingsThunkState, Partial<Record<GameMode, string>>>();
 
 async function validateTrackerToken(apiBase: string, gameMode: GameMode, options: RequestInit) {
@@ -184,14 +185,13 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         pmcFaction: progress.pmcFaction,
         hideout: {},
         quests: progress.tasksProgress.filter((task) => task.complete).map((task) => task.id),
+        // null when Tracker did not evaluate availability (older API or outage), so local checks apply
         trackerAvailableQuests:
             meta?.taskAvailability === "tracker"
                 ? progress.tasksProgress
-                      .filter((task) => task.active === true && !task.complete && !task.failed && !task.invalid)
+                      .filter((task) => task.active && !task.complete && !task.failed && !task.invalid)
                       .map((task) => task.id)
-                : meta?.taskAvailability === "unavailable"
-                  ? []
-                  : null,
+                : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress
             .filter((objective) => objective.complete)

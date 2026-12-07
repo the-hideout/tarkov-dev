@@ -282,7 +282,7 @@ function stubTrackerProgress(fetchProgress: typeof fetch) {
 }
 
 describe("TarkovTracker progress", () => {
-    it("uses standard progress and keeps terminal quests off the map", async () => {
+    it("saves Tracker availability without completed, failed, or invalid quests", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
         const fetch = rstest.fn(
@@ -293,7 +293,7 @@ describe("TarkovTracker progress", () => {
                         data: {
                             ...trackerResponse.data,
                             tasksProgress: [
-                                { id: "accepted", active: true },
+                                { id: "available", active: true },
                                 { id: "inactive", active: false },
                                 { id: "legacy" },
                                 { id: "complete", active: true, complete: true },
@@ -306,8 +306,8 @@ describe("TarkovTracker progress", () => {
         );
         stubTrackerProgress(fetch);
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["accepted"]);
-        expect(createInitialSettingsState().regular.trackerAvailableQuests).toEqual(["accepted"]);
+        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["available"]);
+        expect(createInitialSettingsState().regular.trackerAvailableQuests).toEqual(["available"]);
         expect(store.getState().settings.pve.trackerAvailableQuests).toBeNull();
         store.dispatch(setTarkovTrackerAPIKey("API_changed"));
         expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
@@ -358,26 +358,24 @@ describe("TarkovTracker progress", () => {
         expect(progress).toHaveBeenCalledTimes(4);
     });
 
-    it("does not guess availability during an outage and preserves legacy support", async () => {
-        const store = trackerStore();
-        store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        const fetch = rstest
-            .fn()
-            .mockResolvedValueOnce(
-                new Response(
-                    JSON.stringify({
-                        ...trackerResponse,
-                        meta: { taskAvailability: "unavailable" },
-                    }),
-                ),
-            )
-            .mockResolvedValueOnce(new Response(JSON.stringify(trackerResponse)));
-        stubTrackerProgress(fetch);
-        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual([]);
-        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
-    });
+    it.each([{ taskAvailability: "unavailable" }, undefined])(
+        "falls back to local availability when meta is %o",
+        async (meta) => {
+            const store = trackerStore();
+            store.dispatch(setTarkovTrackerAPIKey("API_token"));
+            const progress = (responseMeta: object | undefined, tasksProgress: object[]) =>
+                new Response(JSON.stringify({ meta: responseMeta, data: { ...trackerResponse.data, tasksProgress } }));
+            const fetch = rstest
+                .fn()
+                .mockResolvedValueOnce(progress({ taskAvailability: "tracker" }, [{ id: "available", active: true }]))
+                .mockResolvedValueOnce(progress(meta, []));
+            stubTrackerProgress(fetch);
+            await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["available"]);
+            await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+            expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
+        },
+    );
     it("sets loading immediately and saves completed progress with all supported station keys", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));

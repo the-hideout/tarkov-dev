@@ -17,10 +17,10 @@ function quest(id, taskRequirements = []) {
     };
 }
 
-function questsWithStatus(trackerAvailableQuests, useTarkovTracker = true) {
+function activeQuests(trackerAvailableQuests, useTarkovTracker = true) {
     const tasks = [
-        quest("accepted"),
         quest("available"),
+        quest("unlisted"),
         quest("dependent", [{ task: { id: "available" }, status: ["active"] }]),
     ];
     return selectQuestsWithActive({
@@ -37,21 +37,21 @@ function questsWithStatus(trackerAvailableQuests, useTarkovTracker = true) {
                 failedQuests: [],
             },
         },
-    }).map(({ id, active, activeOnMap }) => [id, active, activeOnMap]);
+    }).map(({ id, active }) => [id, active]);
 }
 
-describe("map quest acceptance", () => {
-    it("takes map availability from Tracker while preserving legacy browsing", () => {
-        expect(questsWithStatus(["accepted"])).toEqual([
-            ["accepted", true, true],
-            ["available", true, false],
-            ["dependent", true, false],
+describe("selectQuestsWithActive", () => {
+    it("uses Tracker availability when provided", () => {
+        expect(activeQuests(["available"])).toEqual([
+            ["available", true],
+            ["unlisted", false],
+            ["dependent", false],
         ]);
+        expect(activeQuests([]).map(([, active]) => active)).toEqual([false, false, false]);
     });
 
-    it("supports empty, older server, and disabled integration states", () => {
-        expect(questsWithStatus([]).map(([, , activeOnMap]) => activeOnMap)).toEqual([false, false, false]);
-        expect(questsWithStatus(null).map(([, , activeOnMap]) => activeOnMap)).toEqual([true, true, true]);
-        expect(questsWithStatus([], false).map(([, , activeOnMap]) => activeOnMap)).toEqual([true, true, true]);
+    it("uses local requirement checks without Tracker availability", () => {
+        expect(activeQuests(null).map(([, active]) => active)).toEqual([true, true, true]);
+        expect(activeQuests(["available"], false).map(([, active]) => active)).toEqual([true, true, true]);
     });
 });
