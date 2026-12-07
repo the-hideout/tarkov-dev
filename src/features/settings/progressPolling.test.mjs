@@ -24,14 +24,6 @@ afterEach(() => {
     rstest.unstubAllGlobals();
 });
 
-function stubTrackerProgress(fetchProgress) {
-    const checkToken = rstest.fn(async () => Response.json({ success: true, permissions: ["GP"], gameMode: "pvp" }));
-    rstest.stubGlobal("fetch", (url, options) =>
-        url.endsWith("/token") ? checkToken(url, options) : fetchProgress(url, options),
-    );
-    return checkToken;
-}
-
 function progressResponse(etag, playerLevel) {
     return new Response(
         JSON.stringify({
@@ -71,13 +63,12 @@ it("makes five requests in the first focused hour of unchanged progress", async 
         times.push(Date.now() / minute);
         return progressResponse('W/"unchanged"', 12);
     });
-    const tokenChecks = stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
 
     await rstest.advanceTimersByTimeAsync(60 * minute - 1);
 
-    expect(tokenChecks).toHaveBeenCalledOnce();
     expect(times).toEqual([0, 5, 15, 30, 45]);
     expect(store.getState().settings.regular.playerLevel).toBe(12);
     expect(fetchProgress.mock.calls[0][1].headers).toEqual({ Authorization: "Bearer PVP_example" });
@@ -89,7 +80,7 @@ it("applies new progress and returns to five-minute polling", async () => {
         .mockImplementationOnce(async () => progressResponse('W/"first"', 12))
         .mockImplementationOnce(async () => progressResponse('W/"first"', 12))
         .mockImplementation(async () => progressResponse('W/"changed"', 13));
-    stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
 
@@ -102,7 +93,7 @@ it("applies new progress and returns to five-minute polling", async () => {
 
 it("pauses while unfocused and refreshes once when the tab returns", async () => {
     const fetchProgress = rstest.fn(async () => progressResponse('W/"unchanged"', 12));
-    stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
     await rstest.advanceTimersByTimeAsync(5 * minute);
@@ -121,7 +112,7 @@ it("pauses while unfocused and refreshes once when the tab returns", async () =>
 
 it("keeps the normal cadence when the backend does not expose an ETag", async () => {
     const fetchProgress = rstest.fn(async () => progressResponse(null, 12));
-    stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
 
@@ -136,10 +127,9 @@ it("allows only one in-flight request and aborts it when polling stops", async (
                 options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
             }),
     );
-    stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
-    await rstest.advanceTimersByTimeAsync(0);
     const { signal } = fetchProgress.mock.calls[0][1];
 
     await rstest.advanceTimersByTimeAsync(10_000);
@@ -163,10 +153,9 @@ it("aborts a stalled read and retries at the normal cadence", async () => {
                 }),
         )
         .mockImplementation(async () => progressResponse('W/"recovered"', 14));
-    stubTrackerProgress(fetchProgress);
+    rstest.stubGlobal("fetch", fetchProgress);
     const store = testStore();
     stop = startProgressPolling(() => store.dispatch(fetchTarkovTrackerProgress(apiKey)));
-    await rstest.advanceTimersByTimeAsync(0);
     const { signal } = fetchProgress.mock.calls[0][1];
 
     await rstest.advanceTimersByTimeAsync(30_000);

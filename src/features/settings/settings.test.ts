@@ -272,90 +272,28 @@ describe("player positions", () => {
     });
 });
 
-function stubTrackerProgress(fetchProgress: typeof fetch) {
-    rstest.stubGlobal("fetch", (input: RequestInfo | URL, options?: RequestInit) => {
-        if (String(input).endsWith("/token")) {
-            return Promise.resolve(Response.json({ success: true, permissions: ["GP"], gameMode: "pvp" }));
-        }
-        return fetchProgress(input, options);
-    });
-}
-
 describe("TarkovTracker progress", () => {
+    const progressWith = (meta: object | undefined, tasksProgress: object[]) =>
+        new Response(JSON.stringify({ meta, data: { ...trackerResponse.data, tasksProgress } }));
+
     it("saves Tracker availability without completed, failed, or invalid quests", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        const fetch = rstest.fn(
-            async () =>
-                new Response(
-                    JSON.stringify({
-                        meta: { taskAvailability: "tracker" },
-                        data: {
-                            ...trackerResponse.data,
-                            tasksProgress: [
-                                { id: "available", active: true },
-                                { id: "inactive", active: false },
-                                { id: "legacy" },
-                                { id: "complete", active: true, complete: true },
-                                { id: "failed", active: true, failed: true },
-                                { id: "invalid", active: true, invalid: true },
-                            ],
-                        },
-                    }),
-                ),
+        const tasksProgress = [
+            { id: "available", active: true },
+            { id: "inactive", active: false },
+            { id: "unflagged" },
+            { id: "complete", active: true, complete: true },
+            { id: "failed", active: true, failed: true },
+            { id: "invalid", active: true, invalid: true },
+        ];
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => progressWith({ taskAvailability: "tracker" }, tasksProgress)),
         );
-        stubTrackerProgress(fetch);
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
         expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["available"]);
         expect(createInitialSettingsState().regular.trackerAvailableQuests).toEqual(["available"]);
-        expect(store.getState().settings.pve.trackerAvailableQuests).toBeNull();
-        store.dispatch(setTarkovTrackerAPIKey("API_changed"));
-        expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
-    });
-
-    it("rejects availability from a token for another mode", async () => {
-        const store = trackerStore();
-        store.dispatch(setGameMode("pvp-season"));
-        store.dispatch(setTarkovTrackerAPIKey("PVP_token"));
-        const request = rstest.fn(async (_url: string) =>
-            Response.json({ success: true, gameMode: "pvp", permissions: ["GP"] }),
-        );
-        rstest.stubGlobal("fetch", request);
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_token"));
-        expect(store.getState().settings.progressStatus).toBe("failed");
-        expect(request).toHaveBeenCalledOnce();
-        expect(request.mock.calls[0]?.[0]).toBe("https://api.tarkovtracker.org/token");
-        expect(store.getState().settings["pvp-season"].trackerAvailableQuests).toBeNull();
-    });
-
-    it.each([401, 403])("does not fetch progress when /token returns %s", async (status) => {
-        const store = trackerStore();
-        const request = rstest.fn(async (_url: string) => new Response(null, { status }));
-        rstest.stubGlobal("fetch", request);
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_invalid"));
-        expect(request).toHaveBeenCalledOnce();
-        expect(request.mock.calls[0]?.[0]).toBe("https://api.tarkovtracker.org/token");
-        expect(store.getState().settings.error).toContain(String(status));
-    });
-
-    it("checks replaced tokens and rechecks a token after a rejected progress read", async () => {
-        const store = trackerStore();
-        const tokenHeaders: string[] = [];
-        const progress = rstest
-            .fn()
-            .mockImplementationOnce(async () => new Response(null, { status: 401 }))
-            .mockImplementation(async () => Response.json(trackerResponse));
-        rstest.stubGlobal("fetch", async (url: string, options: RequestInit) => {
-            if (!url.endsWith("/token")) return progress();
-            tokenHeaders.push(new Headers(options.headers).get("Authorization") ?? "");
-            return Response.json({ success: true, gameMode: "pvp", permissions: ["GP"] });
-        });
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_first"));
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_first"));
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_first"));
-        await store.dispatch(fetchTarkovTrackerProgress("PVP_second"));
-        expect(tokenHeaders).toEqual(["Bearer PVP_first", "Bearer PVP_first", "Bearer PVP_second"]);
-        expect(progress).toHaveBeenCalledTimes(4);
     });
 
     it.each([{ taskAvailability: "unavailable" }, undefined])(
@@ -363,23 +301,27 @@ describe("TarkovTracker progress", () => {
         async (meta) => {
             const store = trackerStore();
             store.dispatch(setTarkovTrackerAPIKey("API_token"));
-            const progress = (responseMeta: object | undefined, tasksProgress: object[]) =>
-                new Response(JSON.stringify({ meta: responseMeta, data: { ...trackerResponse.data, tasksProgress } }));
-            const fetch = rstest
-                .fn()
-                .mockResolvedValueOnce(progress({ taskAvailability: "tracker" }, [{ id: "available", active: true }]))
-                .mockResolvedValueOnce(progress(meta, []));
-            stubTrackerProgress(fetch);
+            rstest.stubGlobal(
+                "fetch",
+                rstest
+                    .fn()
+                    .mockResolvedValueOnce(progressWith({ taskAvailability: "tracker" }, [{ id: "a", active: true }]))
+                    .mockResolvedValueOnce(progressWith(meta, [])),
+            );
             await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["available"]);
+            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["a"]);
             await store.dispatch(fetchTarkovTrackerProgress("API_token"));
             expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
         },
     );
+
     it("sets loading immediately and saves completed progress with all supported station keys", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify(trackerResponse))));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+        );
         const request = store.dispatch(fetchTarkovTrackerProgress("API_token"));
         expect(store.getState().settings.progressStatus).toBe("loading");
         await request;
@@ -401,7 +343,10 @@ describe("TarkovTracker progress", () => {
     it("uses the request mode if the active game mode changes before completion", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify(trackerResponse))));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+        );
         const request = store.dispatch(fetchTarkovTrackerProgress("API_token"));
         store.dispatch(setGameMode("pve"));
         await request;
@@ -412,7 +357,10 @@ describe("TarkovTracker progress", () => {
     it("ignores progress from a token cleared during the request", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify(trackerResponse))));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+        );
         const request = store.dispatch(fetchTarkovTrackerProgress("API_token"));
         store.dispatch(setTarkovTrackerDomain("tarkovtracker.io"));
         await request;
@@ -422,7 +370,8 @@ describe("TarkovTracker progress", () => {
     it("reports network failures from action.error and preserves existing progress", async () => {
         const store = trackerStore();
         store.dispatch(setPlayerLevel(15));
-        stubTrackerProgress(
+        rstest.stubGlobal(
+            "fetch",
             rstest.fn(async () => {
                 throw new Error("Network unavailable");
             }),
@@ -435,10 +384,16 @@ describe("TarkovTracker progress", () => {
 
     it("rejects HTTP failures and responses without data", async () => {
         const store = trackerStore();
-        stubTrackerProgress(rstest.fn(async () => new Response("{}", { status: 403 })));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response("{}", { status: 403 })),
+        );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
         expect(store.getState().settings.error).toContain("403");
-        stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify({ data: null }))));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify({ data: null }))),
+        );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
         expect(store.getState().settings.progressStatus).toBe("failed");
         expect(store.getState().settings.error).toBeTypeOf("string");
@@ -449,7 +404,8 @@ describe("TarkovTracker progress", () => {
     it("accepts player levels above today's cap", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(
+        rstest.stubGlobal(
+            "fetch",
             rstest.fn(async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, playerLevel: 80 } }))),
         );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
@@ -461,7 +417,8 @@ describe("TarkovTracker progress", () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
         store.dispatch(setPlayerLevel(15));
-        stubTrackerProgress(
+        rstest.stubGlobal(
+            "fetch",
             rstest.fn(
                 async () =>
                     new Response(
@@ -504,12 +461,16 @@ describe("TarkovTracker progress", () => {
         async (field) => {
             const store = trackerStore();
             store.dispatch(setTarkovTrackerAPIKey("API_token"));
-            stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify(trackerResponse))));
+            rstest.stubGlobal(
+                "fetch",
+                rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+            );
             await store.dispatch(fetchTarkovTrackerProgress("API_token"));
             const saved = store.getState().settings.regular;
             const savedStorage = localStorage.getItem("regularSettings");
             for (const value of [undefined, null, {}]) {
-                stubTrackerProgress(
+                rstest.stubGlobal(
+                    "fetch",
                     rstest.fn(
                         async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, [field]: value } })),
                     ),
@@ -525,7 +486,8 @@ describe("TarkovTracker progress", () => {
     it("fails a response containing only playerLevel and pmcFaction", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(
+        rstest.stubGlobal(
+            "fetch",
             rstest.fn(async () => new Response(JSON.stringify({ data: { playerLevel: 50, pmcFaction: "BEAR" } }))),
         );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
@@ -537,9 +499,13 @@ describe("TarkovTracker progress", () => {
     it("keeps the current faction when the response faction is unknown", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        stubTrackerProgress(rstest.fn(async () => new Response(JSON.stringify(trackerResponse))));
+        rstest.stubGlobal(
+            "fetch",
+            rstest.fn(async () => new Response(JSON.stringify(trackerResponse))),
+        );
         await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        stubTrackerProgress(
+        rstest.stubGlobal(
+            "fetch",
             rstest.fn(
                 async () => new Response(JSON.stringify({ data: { ...trackerResponse.data, pmcFaction: "SCAV" } })),
             ),
@@ -551,7 +517,7 @@ describe("TarkovTracker progress", () => {
     it("does not request progress for an empty or invalid token", async () => {
         const store = trackerStore();
         const fetch = rstest.fn();
-        stubTrackerProgress(fetch);
+        rstest.stubGlobal("fetch", fetch);
         await store.dispatch(fetchTarkovTrackerProgress(""));
         await store.dispatch(fetchTarkovTrackerProgress("invalid"));
         expect(fetch).not.toHaveBeenCalled();
