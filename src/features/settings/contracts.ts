@@ -126,11 +126,16 @@ function lenientArray<T extends z.ZodType>(entrySchema: T) {
     );
 }
 
+export const tarkovTrackerTokenSchema = z.object({
+    success: z.literal(true),
+    permissions: z.array(z.string()),
+    gameMode: z.enum(["pvp", "pve", "seasonal"]),
+});
+
 export const tarkovTrackerResponseSchema = z.object({
     meta: z
         .object({
             taskAvailability: z.enum(["tracker", "unavailable"]).optional(),
-            gameMode: z.string().optional(),
         })
         .optional()
         .catch(undefined),

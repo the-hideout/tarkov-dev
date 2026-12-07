@@ -19,6 +19,7 @@ import {
     stationKeySchema,
     tarkovTrackerDomainSchema,
     tarkovTrackerResponseSchema,
+    tarkovTrackerTokenSchema,
 } from "./contracts";
 
 const unknownJsonSchema = z.unknown();
@@ -126,6 +127,24 @@ const persistCurrentGameModeSettings = (state: SettingsState) => {
     localStorageWriteJson(`${state.gameMode}Settings`, state[state.gameMode]);
 };
 
+const trackerMode = { "regular": "pvp", "pve": "pve", "pvp-season": "seasonal" } as const;
+const validatedTrackerTokens = new WeakMap<() => SettingsThunkState, Partial<Record<GameMode, string>>>();
+
+async function validateTrackerToken(apiBase: string, gameMode: GameMode, options: RequestInit) {
+    const response = await fetch(apiBase + "/token", options);
+    if (!response.ok) {
+        throw new Error(`TarkovTracker token check failed (${response.status})`);
+    }
+    const token = tarkovTrackerTokenSchema.parse(await response.json());
+    if (token.gameMode !== trackerMode[gameMode]) {
+        throw new Error("TarkovTracker token does not match the selected game mode");
+    }
+    if (!token.permissions.includes("GP")) {
+        throw new Error("TarkovTracker token requires Get Progression permission");
+    }
+    options.signal?.throwIfAborted();
+}
+
 export const fetchTarkovTrackerProgress = createAsyncThunk<
     TarkovTrackerProgress | false,
     string,
@@ -140,20 +159,24 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         return fulfillWithValue(false as const, { etag: null });
     }
 
-    const response = await fetch(`https://api.${domain}/progress`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal,
-    });
+    const apiBase = `https://api.${domain}`;
+    const options = { method: "GET", headers: { Authorization: `Bearer ${apiKey}` }, signal };
+    const validated = validatedTrackerTokens.get(getState) ?? {};
+    if (domain === "tarkovtracker.org" && validated[gameMode] !== apiKey) {
+        await validateTrackerToken(apiBase, gameMode, options);
+        validated[gameMode] = apiKey;
+        validatedTrackerTokens.set(getState, validated);
+    }
+
+    const response = await fetch(apiBase + "/progress", options);
     if (!response.ok) {
+        if ((response.status === 401 || response.status === 403) && validated[gameMode] === apiKey) {
+            delete validated[gameMode];
+        }
         throw new Error(`TarkovTracker request failed (${response.status})`);
     }
     const rawResponse: unknown = await response.json();
     const { data: progress, meta } = tarkovTrackerResponseSchema.parse(rawResponse);
-    const expectedMode = { "regular": "pvp", "pve": "pve", "pvp-season": "seasonal" }[gameMode];
-    if (meta?.taskAvailability !== undefined && meta.gameMode !== expectedMode) {
-        throw new Error("TarkovTracker token does not match the selected game mode");
-    }
     const result: TarkovTrackerProgress = {
         gameMode,
         domain,
