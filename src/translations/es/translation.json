@@ -566,6 +566,7 @@
   "The current estimated average player level is {{avgPlayerLevel}}": "El nivel medio estimado actual de los jugadores es {{avgPlayerLevel}}",
   "Miscellaneous": "Varios",
   "Hide remote control": "Ocultar control remoto",
+  "Hide flea price history": "Ocultar historial de precios del mercado de pulgas",
   "start-page-description": "Check out all information for items, crafts, barters, maps, loot tiers, hideout profits, trader details, a free API, and more with tarkov.dev! A free, community made, and open source ecosystem of Escape from Tarkov tools and guides.",
   "Load More": "Load More",
   "Tools": "Tools",
