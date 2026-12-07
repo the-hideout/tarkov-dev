@@ -129,7 +129,7 @@ function lenientArray<T extends z.ZodType>(entrySchema: T) {
 export const tarkovTrackerResponseSchema = z.object({
     meta: z
         .object({
-            taskView: z.literal("tracker-availability").optional(),
+            taskAvailability: z.enum(["tracker", "unavailable"]).optional(),
             gameMode: z.string().optional(),
         })
         .optional()

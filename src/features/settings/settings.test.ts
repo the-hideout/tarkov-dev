@@ -273,14 +273,14 @@ describe("player positions", () => {
 });
 
 describe("TarkovTracker progress", () => {
-    it("keeps explicit acceptance separate from legacy and terminal progress", async () => {
+    it("uses standard progress and keeps terminal quests off the map", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
         const fetch = rstest.fn(
             async () =>
                 new Response(
                     JSON.stringify({
-                        meta: { taskView: "tracker-availability", gameMode: "pvp" },
+                        meta: { taskAvailability: "tracker", gameMode: "pvp" },
                         data: {
                             ...trackerResponse.data,
                             tasksProgress: [
@@ -304,7 +304,7 @@ describe("TarkovTracker progress", () => {
         expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
     });
 
-    it("rejects acceptance from a token for another mode", async () => {
+    it("rejects availability from a token for another mode", async () => {
         const store = trackerStore();
         store.dispatch(setGameMode("pvp-season"));
         store.dispatch(setTarkovTrackerAPIKey("PVP_token"));
@@ -315,7 +315,7 @@ describe("TarkovTracker progress", () => {
                     new Response(
                         JSON.stringify({
                             ...trackerResponse,
-                            meta: { taskView: "tracker-availability", gameMode: "pvp" },
+                            meta: { taskAvailability: "tracker", gameMode: "pvp" },
                         }),
                     ),
             ),
@@ -325,7 +325,7 @@ describe("TarkovTracker progress", () => {
         expect(store.getState().settings["pvp-season"].trackerAvailableQuests).toBeNull();
     });
 
-    it("distinguishes a supported empty active set from an older server", async () => {
+    it("does not guess availability during an outage and preserves legacy support", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
         const fetch = rstest
@@ -334,7 +334,7 @@ describe("TarkovTracker progress", () => {
                 new Response(
                     JSON.stringify({
                         ...trackerResponse,
-                        meta: { taskView: "tracker-availability", gameMode: "pvp" },
+                        meta: { taskAvailability: "unavailable", gameMode: "pvp" },
                     }),
                 ),
             )

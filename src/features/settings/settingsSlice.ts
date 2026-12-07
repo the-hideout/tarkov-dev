@@ -140,8 +140,7 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         return fulfillWithValue(false as const, { etag: null });
     }
 
-    const path = domain === "tarkovtracker.org" ? "/progress?taskView=map" : "/progress";
-    const response = await fetch(`https://api.${domain}${path}`, {
+    const response = await fetch(`https://api.${domain}/progress`, {
         method: "GET",
         headers: { Authorization: `Bearer ${apiKey}` },
         signal,
@@ -152,7 +151,7 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
     const rawResponse: unknown = await response.json();
     const { data: progress, meta } = tarkovTrackerResponseSchema.parse(rawResponse);
     const expectedMode = { "regular": "pvp", "pve": "pve", "pvp-season": "seasonal" }[gameMode];
-    if (meta?.taskView === "tracker-availability" && meta.gameMode !== expectedMode) {
+    if (meta?.taskAvailability !== undefined && meta.gameMode !== expectedMode) {
         throw new Error("TarkovTracker token does not match the selected game mode");
     }
     const result: TarkovTrackerProgress = {
@@ -163,11 +162,13 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         hideout: {},
         quests: progress.tasksProgress.filter((task) => task.complete).map((task) => task.id),
         trackerAvailableQuests:
-            meta?.taskView === "tracker-availability"
+            meta?.taskAvailability === "tracker"
                 ? progress.tasksProgress
                       .filter((task) => task.active === true && !task.complete && !task.failed && !task.invalid)
                       .map((task) => task.id)
-                : null,
+                : meta?.taskAvailability === "unavailable"
+                  ? []
+                  : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress
             .filter((objective) => objective.complete)
