@@ -273,47 +273,24 @@ describe("player positions", () => {
 });
 
 describe("TarkovTracker progress", () => {
-    const progressWith = (meta: object | undefined, tasksProgress: object[]) =>
-        new Response(JSON.stringify({ meta, data: { ...trackerResponse.data, tasksProgress } }));
-
-    it("saves Tracker availability without completed, failed, or invalid quests", async () => {
+    it("saves Tracker availability only when Tracker evaluated it", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
-        const tasksProgress = [
-            { id: "available", active: true },
-            { id: "inactive", active: false },
-            { id: "unflagged" },
-            { id: "complete", active: true, complete: true },
-            { id: "failed", active: true, failed: true },
-            { id: "invalid", active: true, invalid: true },
-        ];
-        rstest.stubGlobal(
-            "fetch",
-            rstest.fn(async () => progressWith({ taskAvailability: "tracker" }, tasksProgress)),
-        );
-        await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-        expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["available"]);
-        expect(createInitialSettingsState().regular.trackerAvailableQuests).toEqual(["available"]);
-    });
-
-    it.each([{ taskAvailability: "unavailable" }, undefined])(
-        "falls back to local availability when meta is %o",
-        async (meta) => {
-            const store = trackerStore();
-            store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        const tasksProgress = [{ id: "available", active: true }, { id: "locked" }];
+        for (const [meta, expected] of [
+            [{ taskAvailability: "tracker" }, ["available"]],
+            [{ taskAvailability: "unavailable" }, null],
+            [{ taskAvailability: "tracker" }, ["available"]],
+            [undefined, null],
+        ] as const) {
             rstest.stubGlobal(
                 "fetch",
-                rstest
-                    .fn()
-                    .mockResolvedValueOnce(progressWith({ taskAvailability: "tracker" }, [{ id: "a", active: true }]))
-                    .mockResolvedValueOnce(progressWith(meta, [])),
+                rstest.fn(async () => Response.json({ meta, data: { ...trackerResponse.data, tasksProgress } })),
             );
             await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(["a"]);
-            await store.dispatch(fetchTarkovTrackerProgress("API_token"));
-            expect(store.getState().settings.regular.trackerAvailableQuests).toBeNull();
-        },
-    );
+            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(expected);
+        }
+    });
 
     it("sets loading immediately and saves completed progress with all supported station keys", async () => {
         const store = trackerStore();

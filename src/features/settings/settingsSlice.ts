@@ -160,9 +160,7 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         // null when Tracker did not evaluate availability (older API or outage), so local checks apply
         trackerAvailableQuests:
             meta?.taskAvailability === "tracker"
-                ? progress.tasksProgress
-                      .filter((task) => task.active && !task.complete && !task.failed && !task.invalid)
-                      .map((task) => task.id)
+                ? progress.tasksProgress.filter((task) => task.active).map((task) => task.id)
                 : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress

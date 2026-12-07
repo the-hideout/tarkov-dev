@@ -1770,7 +1770,7 @@ function Map() {
                         const rect = L.polygon(outlineToPoly(zone.outline), {
                             color: "#e5e200",
                             weight: 1,
-                            className: "not-shown " + getMarkerClass(quest, obj),
+                            className: "not-shown",
                         });
                         const zoneIcon = L.icon({
                             iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_objective.png`,
