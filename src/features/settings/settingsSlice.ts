@@ -60,6 +60,7 @@ export interface SettingsState {
     "pve": GameModeSettings;
     "pvp-season": GameModeSettings;
     "hideRemoteControl": boolean;
+    "hidePriceHistory": boolean;
     "playerPosition": PlayerPosition | null;
     "gameMode": GameMode;
     "Ti": number;
@@ -108,6 +109,7 @@ export function createInitialSettingsState(): SettingsState {
         "pve": readMode("pve", { ...legacySettings, tarkovTrackerAPIKey: "", useTarkovTracker: false }),
         "pvp-season": readMode("pvp-season", legacySettings),
         "hideRemoteControl": localStorageReadJson("hide-remote-control", false, z.boolean()),
+        "hidePriceHistory": localStorageReadJson("hide-price-history", false, z.boolean()),
         "playerPosition": localStorageReadJson("playerPosition", null, playerPositionSchema.nullable()),
         "gameMode": localStorageReadJson("gameMode", "regular", gameModeSchema),
         "Ti": localStorageReadJson("Ti", 0.03, z.number().nonnegative()),
@@ -219,6 +221,10 @@ const settingsSlice = createSlice({
         toggleHideRemoteControl: (state) => {
             state.hideRemoteControl = !state.hideRemoteControl;
             localStorageWriteJson("hide-remote-control", state.hideRemoteControl);
+        },
+        toggleHidePriceHistory: (state) => {
+            state.hidePriceHistory = !state.hidePriceHistory;
+            localStorageWriteJson("hide-price-history", state.hidePriceHistory);
         },
         setPlayerPosition: (state, action: PayloadAction<PlayerPosition | null>) => {
             let position: PlayerPosition | null = null;
@@ -359,6 +365,7 @@ export const {
     setStationOrTraderLevel,
     toggleTarkovTracker,
     toggleHideRemoteControl,
+    toggleHidePriceHistory,
     toggleHideDogtagBarters,
     setPlayerPosition,
     setGameMode,
