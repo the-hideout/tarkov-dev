@@ -84,6 +84,7 @@ export interface TarkovTrackerProgress {
     pmcFaction: GameModeSettings["pmcFaction"] | undefined;
     hideout: Partial<Record<StationKey, number>>;
     quests: string[];
+    trackerAvailableQuests: string[] | null;
     questsFailed: string[];
     objectivesCompleted: string[];
     objectivesCompletionProgress: Record<string, number>;
@@ -150,7 +151,7 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         throw new Error(`TarkovTracker request failed (${response.status})`);
     }
     const rawResponse: unknown = await response.json();
-    const { data: progress } = tarkovTrackerResponseSchema.parse(rawResponse);
+    const { data: progress, meta } = tarkovTrackerResponseSchema.parse(rawResponse);
     const result: TarkovTrackerProgress = {
         gameMode,
         domain,
@@ -158,6 +159,11 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         pmcFaction: progress.pmcFaction,
         hideout: {},
         quests: progress.tasksProgress.filter((task) => task.complete).map((task) => task.id),
+        // null when Tracker did not evaluate availability (older API or outage), so local checks apply
+        trackerAvailableQuests:
+            meta?.taskAvailability === "tracker"
+                ? progress.tasksProgress.filter((task) => task.active).map((task) => task.id)
+                : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress
             .filter((objective) => objective.complete)
@@ -288,6 +294,7 @@ const settingsSlice = createSlice({
             }
             const settings = state[progress.gameMode];
             settings.completedQuests = progress.quests;
+            settings.trackerAvailableQuests = progress.trackerAvailableQuests;
             settings.failedQuests = progress.questsFailed;
             settings.objectivesCompleted = progress.objectivesCompleted;
             settings.objectivesCompletionProgress = progress.objectivesCompletionProgress;
