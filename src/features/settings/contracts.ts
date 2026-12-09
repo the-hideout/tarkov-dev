@@ -83,6 +83,7 @@ export const gameModeSettingsSchema = z.object({
     useTarkovTracker: z.boolean().catch(false),
     tarkovTrackerAPIKey: z.string().catch(""),
     completedQuests: z.array(z.string()).catch([]),
+    trackerAvailableQuests: z.array(z.string()).nullable().catch(null),
     failedQuests: z.array(z.string()).catch([]),
     tarkovTrackerModules: z.array(z.string()).catch([]),
     objectivesCompleted: z.array(z.string()).catch([]),
@@ -126,6 +127,12 @@ function lenientArray<T extends z.ZodType>(entrySchema: T) {
 }
 
 export const tarkovTrackerResponseSchema = z.object({
+    meta: z
+        .object({
+            taskAvailability: z.enum(["tracker", "unavailable"]).optional(),
+        })
+        .optional()
+        .catch(undefined),
     data: z.object({
         tasksProgress: lenientArray(
             z.object({
@@ -133,6 +140,7 @@ export const tarkovTrackerResponseSchema = z.object({
                 complete: lenientBoolean,
                 invalid: lenientBoolean,
                 failed: lenientBoolean,
+                active: lenientBoolean,
             }),
         ),
         taskObjectivesProgress: lenientArray(

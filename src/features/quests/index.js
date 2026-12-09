@@ -65,6 +65,10 @@ export const selectQuestsWithActive = createSelector(
     [selectQuests, selectTraders, selectItems, selectGameModeSettings, selectGameMode],
     (quests, traders, items, gameModeSettings, gameMode) => {
         const settings = { gameMode, [gameMode]: gameModeSettings };
+        // TarkovTracker's availability list, when provided, replaces the local requirement checks
+        const trackerAvailableQuests = gameModeSettings.trackerAvailableQuests
+            ? new Set(gameModeSettings.trackerAvailableQuests)
+            : null;
         const questStatus = {
             complete: (id) => {
                 return settings[settings.gameMode].completedQuests.includes(id);
@@ -75,6 +79,9 @@ export const selectQuestsWithActive = createSelector(
             active: (id) => {
                 if (!settings[settings.gameMode].useTarkovTracker) {
                     return true;
+                }
+                if (trackerAvailableQuests) {
+                    return trackerAvailableQuests.has(id);
                 }
                 if (questStatus.complete(id)) {
                     return false;

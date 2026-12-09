@@ -273,6 +273,25 @@ describe("player positions", () => {
 });
 
 describe("TarkovTracker progress", () => {
+    it("saves Tracker availability only when Tracker evaluated it", async () => {
+        const store = trackerStore();
+        store.dispatch(setTarkovTrackerAPIKey("API_token"));
+        const tasksProgress = [{ id: "available", active: true }, { id: "locked" }];
+        for (const [meta, expected] of [
+            [{ taskAvailability: "tracker" }, ["available"]],
+            [{ taskAvailability: "unavailable" }, null],
+            [{ taskAvailability: "tracker" }, ["available"]],
+            [undefined, null],
+        ] as const) {
+            rstest.stubGlobal(
+                "fetch",
+                rstest.fn(async () => Response.json({ meta, data: { ...trackerResponse.data, tasksProgress } })),
+            );
+            await store.dispatch(fetchTarkovTrackerProgress("API_token"));
+            expect(store.getState().settings.regular.trackerAvailableQuests).toEqual(expected);
+        }
+    });
+
     it("sets loading immediately and saves completed progress with all supported station keys", async () => {
         const store = trackerStore();
         store.dispatch(setTarkovTrackerAPIKey("API_token"));
