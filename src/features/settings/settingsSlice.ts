@@ -60,6 +60,7 @@ export interface SettingsState {
     "pve": GameModeSettings;
     "pvp-season": GameModeSettings;
     "hideRemoteControl": boolean;
+    "hidePriceHistory": boolean;
     "playerPosition": PlayerPosition | null;
     "gameMode": GameMode;
     "Ti": number;
@@ -83,6 +84,7 @@ export interface TarkovTrackerProgress {
     pmcFaction: GameModeSettings["pmcFaction"] | undefined;
     hideout: Partial<Record<StationKey, number>>;
     quests: string[];
+    trackerAvailableQuests: string[] | null;
     questsFailed: string[];
     objectivesCompleted: string[];
     objectivesCompletionProgress: Record<string, number>;
@@ -107,6 +109,7 @@ export function createInitialSettingsState(): SettingsState {
         "pve": readMode("pve", { ...legacySettings, tarkovTrackerAPIKey: "", useTarkovTracker: false }),
         "pvp-season": readMode("pvp-season", legacySettings),
         "hideRemoteControl": localStorageReadJson("hide-remote-control", false, z.boolean()),
+        "hidePriceHistory": localStorageReadJson("hide-price-history", false, z.boolean()),
         "playerPosition": localStorageReadJson("playerPosition", null, playerPositionSchema.nullable()),
         "gameMode": localStorageReadJson("gameMode", "regular", gameModeSchema),
         "Ti": localStorageReadJson("Ti", 0.03, z.number().nonnegative()),
@@ -148,7 +151,7 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         throw new Error(`TarkovTracker request failed (${response.status})`);
     }
     const rawResponse: unknown = await response.json();
-    const { data: progress } = tarkovTrackerResponseSchema.parse(rawResponse);
+    const { data: progress, meta } = tarkovTrackerResponseSchema.parse(rawResponse);
     const result: TarkovTrackerProgress = {
         gameMode,
         domain,
@@ -156,6 +159,11 @@ export const fetchTarkovTrackerProgress = createAsyncThunk<
         pmcFaction: progress.pmcFaction,
         hideout: {},
         quests: progress.tasksProgress.filter((task) => task.complete).map((task) => task.id),
+        // null when Tracker did not evaluate availability (older API or outage), so local checks apply
+        trackerAvailableQuests:
+            meta?.taskAvailability === "tracker"
+                ? progress.tasksProgress.filter((task) => task.active).map((task) => task.id)
+                : null,
         questsFailed: progress.tasksProgress.filter((task) => task.invalid || task.failed).map((task) => task.id),
         objectivesCompleted: progress.taskObjectivesProgress
             .filter((objective) => objective.complete)
@@ -213,6 +221,10 @@ const settingsSlice = createSlice({
         toggleHideRemoteControl: (state) => {
             state.hideRemoteControl = !state.hideRemoteControl;
             localStorageWriteJson("hide-remote-control", state.hideRemoteControl);
+        },
+        toggleHidePriceHistory: (state) => {
+            state.hidePriceHistory = !state.hidePriceHistory;
+            localStorageWriteJson("hide-price-history", state.hidePriceHistory);
         },
         setPlayerPosition: (state, action: PayloadAction<PlayerPosition | null>) => {
             let position: PlayerPosition | null = null;
@@ -282,6 +294,7 @@ const settingsSlice = createSlice({
             }
             const settings = state[progress.gameMode];
             settings.completedQuests = progress.quests;
+            settings.trackerAvailableQuests = progress.trackerAvailableQuests;
             settings.failedQuests = progress.questsFailed;
             settings.objectivesCompleted = progress.objectivesCompleted;
             settings.objectivesCompletionProgress = progress.objectivesCompletionProgress;
@@ -352,6 +365,7 @@ export const {
     setStationOrTraderLevel,
     toggleTarkovTracker,
     toggleHideRemoteControl,
+    toggleHidePriceHistory,
     toggleHideDogtagBarters,
     setPlayerPosition,
     setGameMode,
