@@ -159,6 +159,10 @@ const selectFilterStyle = {
         color: "var(--color-yellow-light)",
         padding: "0.1rem",
     }),
+    menuPortal: (provided) => ({
+        ...provided,
+        zIndex: 10,
+    }),
     menu: (provided) => ({
         ...provided,
         backgroundColor: "var(--color-gunmetal-dark)",
@@ -213,6 +217,7 @@ function SelectFilter({
     onMenuClose,
     wide,
     parentRef,
+    portalMenu = false,
 }) {
     if (tooltipDisabled) {
         tooltip = undefined;
@@ -253,6 +258,7 @@ function SelectFilter({
                     options={options}
                     ref={parentRef}
                     styles={selectFilterStyle}
+                    menuPortalTarget={portalMenu ? document.body : undefined}
                     noOptionsMessage={() => {
                         return t("All options already selected");
                     }}
@@ -279,6 +285,7 @@ function SelectItemFilter({
     showImage = true,
     shortNames,
     valueField = "id",
+    portalMenu = false,
 }) {
     const [selectedItem, setSelectedItem] = useState(false);
     const selectInputRef = useRef(null);
@@ -315,6 +322,7 @@ function SelectItemFilter({
             tooltipDisabled={tooltipDisabled}
             onMenuOpen={onMenuOpen}
             onMenuClose={onMenuClose}
+            portalMenu={portalMenu}
         />,
     ];
 
