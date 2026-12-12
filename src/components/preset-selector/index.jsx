@@ -65,6 +65,8 @@ export function PresetSelector({ item, alt = "" }) {
                     navigate(`/item/${event.value}`);
                 }}
                 valueField={"normalizedName"}
+                // Render the menu over the page so the hero's overflow: hidden doesn't clip it
+                portalMenu
             />
         </div>
     );

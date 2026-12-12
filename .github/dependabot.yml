@@ -21,6 +21,11 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet; remove once it does
+      # (https://github.com/typescript-eslint/typescript-eslint/issues/10940)
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: monthly
     cooldown:

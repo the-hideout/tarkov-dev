@@ -21,6 +21,12 @@
 /* Hero: large item image panel */
 .item-icon-cont {
     padding: 20px;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+
+    /* Grow with the item's aspect ratio (aiming for a ~260px tall image), but stay at least the
+       default panel width and never wider than the 512px image or half of the hero */
+    width: clamp(350px, calc(var(--item-image-aspect, 1) * 260px + 40px), min(50%, 552px));
 }
 
 .item-image-display {
