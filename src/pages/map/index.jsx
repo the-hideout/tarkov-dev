@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
+import equal from "fast-deep-equal";
 //import ResizeObserver from "resize-observer-polyfill";
 
 import L from "leaflet";
@@ -138,6 +139,18 @@ function getBounds(bounds) {
     //return [[bounds[0][1], bounds[0][0]], [bounds[1][1], bounds[1][0]]];
 }
 
+// LatLngBounds for layer extents, created once per extent instead of on every marker check
+const extentBounds = new WeakMap();
+
+function getExtentBounds(boundsArray) {
+    let bounds = extentBounds.get(boundsArray);
+    if (!bounds) {
+        bounds = getBounds(boundsArray);
+        extentBounds.set(boundsArray, bounds);
+    }
+    return bounds;
+}
+
 function markerIsOnLayer(marker, layer) {
     if (!layer?.options?.extents) {
         return true;
@@ -152,8 +165,7 @@ function markerIsOnLayer(marker, layer) {
             }
             if (extent.bounds) {
                 for (const boundsArray of extent.bounds) {
-                    const bounds = getBounds(boundsArray);
-                    if (bounds.contains(pos(marker.options.position))) {
+                    if (getExtentBounds(boundsArray).contains(pos(marker.options.position))) {
                         return containedType;
                     }
                 }
@@ -165,6 +177,18 @@ function markerIsOnLayer(marker, layer) {
     return false;
 }
 
+// Map layers (base layers and levels) are registered here when they're created, so checking a marker
+// doesn't have to scan every layer on the map, which includes every marker
+function trackExtentLayer(map, layer) {
+    map.extentLayers.add(layer);
+    return layer;
+}
+
+// The extents layers currently on the map, in the order they were added to it (as map._layers is)
+function getMapExtentLayers(map) {
+    return [...map.extentLayers].filter((layer) => map.hasLayer(layer)).sort((a, b) => L.stamp(a) - L.stamp(b));
+}
+
 function markerIsOnActiveLayer(marker) {
     if (!marker.options.position) {
         return true;
@@ -173,30 +197,28 @@ function markerIsOnActiveLayer(marker) {
     const map = marker._map;
 
     // check if marker is completely contained by inactive layer
-    const overlays = map.layerControl._layers
-        .map((l) => l.layer)
-        .filter((l) => Boolean(l.options.extents) && l.options.overlay);
-    for (const layer of overlays) {
-        for (const extent of layer.options.extents) {
-            if (markerIsOnLayer(marker, layer) === "full" && !map.hasLayer(layer) && extent.bounds) {
-                return false;
-            }
+    for (const { layer } of map.layerControl._layers) {
+        if (!layer.options.extents || !layer.options.overlay || map.hasLayer(layer)) {
+            continue;
+        }
+        if (!layer.options.extents.some((extent) => extent.bounds)) {
+            continue;
+        }
+        if (markerIsOnLayer(marker, layer) === "full") {
+            return false;
         }
     }
 
+    const mapLayers = getMapExtentLayers(map);
+
     // check if marker is on active overlay
-    const activeOverlay = Object.values(map._layers).find((l) => l.options?.extents && l.options?.overlay);
-    if (activeOverlay && markerIsOnLayer(marker, activeOverlay)) {
-        return true;
+    const activeOverlay = mapLayers.find((l) => l.options.overlay);
+    if (activeOverlay) {
+        return Boolean(markerIsOnLayer(marker, activeOverlay));
     }
 
     // check if marker is on base layer
-    const baseLayer = Object.values(map._layers).find((l) => l.options?.extents && !L.options?.overlay);
-    if (!activeOverlay && markerIsOnLayer(marker, baseLayer)) {
-        return true;
-    }
-
-    return false;
+    return Boolean(markerIsOnLayer(marker, mapLayers[0]));
 }
 
 function checkMarkerForActiveLayers(event) {
@@ -246,7 +268,7 @@ function activateMarkerLayer(event) {
     if (markerIsOnActiveLayer(marker)) {
         return;
     }
-    const activeLayers = Object.values(marker._map._layers).filter((l) => l.options?.extents && l.options?.overlay);
+    const activeLayers = getMapExtentLayers(marker._map).filter((l) => l.options.overlay);
     for (const layer of activeLayers) {
         layer.removeFrom(marker._map);
     }
@@ -280,11 +302,20 @@ function addElevation(item, popup) {
     }
 }
 
+// Returns the previous value for as long as the new one is deeply equal to it
+function useDeepStableValue(value) {
+    const ref = useRef(value);
+    if (ref.current !== value && !equal(ref.current, value)) {
+        ref.current = value;
+    }
+    return ref.current;
+}
+
 function Map() {
     let { currentMap } = useParams();
     const [searchParams] = useSearchParams();
 
-    const settings = useSelector((state) => state.settings[state.settings.gameMode]);
+    const useTarkovTracker = useSelector((state) => state.settings[state.settings.gameMode].useTarkovTracker);
 
     const focusItem = useRef(searchParams.get("q") ? searchParams.get("q").split(",") : []);
 
@@ -388,6 +419,58 @@ function Map() {
     const { data: quests } = useQuestsData();
     const { data: handbook } = useHandbookData();
 
+    // Markers are built from only the data fields they show, so they aren't rebuilt when other data changes,
+    // such as item prices or the player's progress
+
+    // task markers' active/inactive classes are updated in place when progress changes
+    const questMarkersRef = useRef([]);
+    const mapQuestIdsRef = useRef(null);
+    const questMarkerSource = useDeepStableValue(
+        useMemo(
+            () =>
+                quests.map((quest) => ({
+                    id: quest.id,
+                    name: quest.name,
+                    normalizedName: quest.normalizedName,
+                    objectives: quest.objectives.map((obj) => ({
+                        id: obj.id,
+                        description: obj.description,
+                        questItem: obj.questItem,
+                        possibleLocations: obj.possibleLocations,
+                        zones: obj.zones,
+                    })),
+                })),
+            [quests],
+        ),
+    );
+    const markerItems = useDeepStableValue(
+        useMemo(
+            () =>
+                items.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    normalizedName: item.normalizedName,
+                    baseImageLink: item.baseImageLink,
+                    width: item.width,
+                    height: item.height,
+                    handbookCategoryId: item.handbookCategories[0]?.id,
+                })),
+            [items],
+        ),
+    );
+    const markerHandbookCategories = useDeepStableValue(
+        useMemo(
+            () =>
+                handbook.handbookCategories.map((category) => ({
+                    id: category.id,
+                    name: category.name,
+                    normalizedName: category.normalizedName,
+                    imageLink: category.imageLink,
+                })),
+            [handbook],
+        ),
+    );
+
     let allMaps = useMapImages();
 
     const mapData = useMemo(() => {
@@ -420,6 +503,7 @@ function Map() {
             minZoom: 1,
             maxZoom: 1,
         });
+        map.extentLayers = new Set();
         if (playerPositionUsedRef.current) {
             map._container.classList.add("player-position-shown");
         }
@@ -704,7 +788,7 @@ function Map() {
         if (!mapRef.current?.settingsControl?.container) {
             return;
         }
-        if (settings.useTarkovTracker) {
+        if (useTarkovTracker) {
             mapRef.current.settingsControl.container.style.display = "";
             mapSettingsRef.current.showOnlyActiveTasks =
                 mapRef.current.settingsControl.container.querySelector("#only-active-quest-markers").checked;
@@ -713,7 +797,7 @@ function Map() {
             mapSettingsRef.current.showOnlyActiveTasks = false;
         }
         updateSavedMapSettings();
-    }, [settings, updateSavedMapSettings]);
+    }, [useTarkovTracker, updateSavedMapSettings]);
 
     const categories = useMemo(() => {
         return {
@@ -867,6 +951,7 @@ function Map() {
             }
             layer.removeFrom(map);
         });
+        map.extentLayers.clear();
         map.layerControl.updateBadge();
 
         const layerOptions = (map.options.layerOptions = {
@@ -890,6 +975,7 @@ function Map() {
                 bounds,
                 ...layerOptions,
             });
+            trackExtentLayer(map, tileLayer);
             baseLayers.push(tileLayer);
         }
 
@@ -934,6 +1020,7 @@ function Map() {
                 className: "base-layer",
                 layerName: mapData.svgLayer,
             });
+            trackExtentLayer(map, svgLayer);
             baseLayers.push(svgLayer);
         }
 
@@ -984,6 +1071,7 @@ function Map() {
                         map.removeLayer(existingLayer);
                         selectedLayer = existingLayer.options.name;
                     }
+                    map.extentLayers.delete(existingLayer);
                 }
                 if (!mapData.layers) {
                     return;
@@ -1024,6 +1112,7 @@ function Map() {
                             ...layerOptions,
                         });
                     }
+                    trackExtentLayer(map, heightLayer);
 
                     heightLayer.on("add", () => {
                         if (layer.extents) {
@@ -1330,38 +1419,46 @@ function Map() {
                     spawnIcon.popupAnchor = [0, -24];
                 }
 
-                const popupContent = L.DomUtil.create("div");
-                if (spawn.categories.includes("boss") && bosses.length > 0) {
-                    const bossList = L.DomUtil.create("div", undefined, popupContent);
+                const showBosses = spawn.categories.includes("boss") && bosses.length > 0;
+                if (showBosses) {
+                    // layer names for boss spawns come from these
                     for (const boss of bosses) {
                         if (!categories[`spawn_${boss.normalizedName}`]) {
                             categories[`spawn_${boss.normalizedName}`] = boss.name;
                         }
-                        if (bossList.childNodes.length > 0) {
-                            const comma = L.DomUtil.create("span", undefined, bossList);
-                            comma.textContent = ", ";
-                        }
-                        bossList.append(
-                            getReactLink(
-                                `/boss/${boss.normalizedName}`,
-                                `${boss.name} (${Math.round(boss.spawnChance * 100)}%)`,
-                            ),
-                        );
                     }
-                } else {
-                    const spawnDiv = L.DomUtil.create("div", undefined, popupContent);
-                    spawnDiv.textContent = categories[`spawn_${spawnType}`];
                 }
-                addElevation(spawn, popupContent);
+                const getPopupContent = () => {
+                    const popupContent = L.DomUtil.create("div");
+                    if (showBosses) {
+                        const bossList = L.DomUtil.create("div", undefined, popupContent);
+                        for (const boss of bosses) {
+                            if (bossList.childNodes.length > 0) {
+                                const comma = L.DomUtil.create("span", undefined, bossList);
+                                comma.textContent = ", ";
+                            }
+                            bossList.append(
+                                getReactLink(
+                                    `/boss/${boss.normalizedName}`,
+                                    `${boss.name} (${Math.round(boss.spawnChance * 100)}%)`,
+                                ),
+                            );
+                        }
+                    } else {
+                        const spawnDiv = L.DomUtil.create("div", undefined, popupContent);
+                        spawnDiv.textContent = categories[`spawn_${spawnType}`];
+                    }
+                    addElevation(spawn, popupContent);
+                    return popupContent;
+                };
 
                 const marker = L.marker(pos(spawn.position), {
                     icon: spawnIcon,
                     position: spawn.position,
                     riseOnHover: true,
                 });
-                if (popupContent.childNodes.length > 0) {
-                    marker.bindPopup(L.popup().setContent(popupContent));
-                }
+                // the popup always has a boss list or spawn type, so it's always bound
+                marker.bindPopup(getPopupContent);
                 marker.position = spawn.position;
                 marker.on("add", checkMarkerForActiveLayers);
                 marker.on("click", activateMarkerLayer);
@@ -1400,11 +1497,13 @@ function Map() {
                     containerLayers[containerPosition.lootContainer.normalizedName] = L.layerGroup();
                 }
 
-                const popup = L.DomUtil.create("div");
-                const popupDiv = L.DomUtil.create("div", undefined, popup);
-                popupDiv.textContent = containerPosition.lootContainer.name;
-                addElevation(containerPosition, popup);
-                containerMarker.bindPopup(L.popup().setContent(popup));
+                containerMarker.bindPopup(() => {
+                    const popup = L.DomUtil.create("div");
+                    const popupDiv = L.DomUtil.create("div", undefined, popup);
+                    popupDiv.textContent = containerPosition.lootContainer.name;
+                    addElevation(containerPosition, popup);
+                    return popup;
+                });
 
                 containerMarker.on("add", checkMarkerForActiveLayers);
                 containerMarker.on("click", activateMarkerLayer);
@@ -1444,50 +1543,51 @@ function Map() {
                     popupLines.push(`${nextSwitch.operation} ${nextSwitch.switch.id}`);
                 }
                 switchMarker.bindPopup(L.popup().setContent(popupLines.join('<br>')));*/
-                const popup = L.DomUtil.create("div");
-                const switchNameElement = L.DomUtil.create("div");
-                switchNameElement.innerHTML = `<strong>${sw.name}</strong>`;
-                popup.append(switchNameElement);
-                if (sw.activatedBy) {
-                    const textElement = L.DomUtil.create("div");
-                    textElement.textContent = `${tMaps("Activated by")}:`;
-                    popup.appendChild(textElement);
-                    const linkElement = getPoiLinkElement(sw.activatedBy.id, "switch");
-                    const nameElement = L.DomUtil.create("span");
-                    nameElement.innerHTML = `<strong>${sw.activatedBy.name}</strong>`;
-                    linkElement.append(nameElement);
-                    popup.appendChild(linkElement);
-                }
-                if (sw.activates.length > 0) {
-                    const textElement = L.DomUtil.create("div");
-                    textElement.textContent = `${tMaps("Activates")}:`;
-                    popup.append(textElement);
-                }
-                for (const switchOperation of sw.activates) {
-                    if (switchOperation.target.__typename === "MapSwitch") {
-                        const linkElement = getPoiLinkElement(switchOperation.target.id, "switch");
+                // the popup always has the switch name, so it's always bound
+                switchMarker.bindPopup(() => {
+                    const popup = L.DomUtil.create("div");
+                    const switchNameElement = L.DomUtil.create("div");
+                    switchNameElement.innerHTML = `<strong>${sw.name}</strong>`;
+                    popup.append(switchNameElement);
+                    if (sw.activatedBy) {
+                        const textElement = L.DomUtil.create("div");
+                        textElement.textContent = `${tMaps("Activated by")}:`;
+                        popup.appendChild(textElement);
+                        const linkElement = getPoiLinkElement(sw.activatedBy.id, "switch");
                         const nameElement = L.DomUtil.create("span");
-                        nameElement.innerHTML = `<strong>${switchOperation.target.name}</strong>`;
+                        nameElement.innerHTML = `<strong>${sw.activatedBy.name}</strong>`;
                         linkElement.append(nameElement);
                         popup.appendChild(linkElement);
-                    } else {
-                        const extractElement = L.DomUtil.create("div");
-                        const linkElement = getPoiLinkElement(
-                            switchOperation.target.id,
-                            `extract_${switchOperation.target.faction}`,
-                        );
-                        const spanElement = L.DomUtil.create("span");
-                        spanElement.classList.add("extract-name", switchOperation.target.faction);
-                        spanElement.textContent = switchOperation.target.name;
-                        linkElement.append(spanElement);
-                        extractElement.append(linkElement);
-                        popup.appendChild(extractElement);
                     }
-                }
-                addElevation(sw, popup);
-                if (popup.childNodes.length > 0) {
-                    switchMarker.bindPopup(L.popup().setContent(popup));
-                }
+                    if (sw.activates.length > 0) {
+                        const textElement = L.DomUtil.create("div");
+                        textElement.textContent = `${tMaps("Activates")}:`;
+                        popup.append(textElement);
+                    }
+                    for (const switchOperation of sw.activates) {
+                        if (switchOperation.target.__typename === "MapSwitch") {
+                            const linkElement = getPoiLinkElement(switchOperation.target.id, "switch");
+                            const nameElement = L.DomUtil.create("span");
+                            nameElement.innerHTML = `<strong>${switchOperation.target.name}</strong>`;
+                            linkElement.append(nameElement);
+                            popup.appendChild(linkElement);
+                        } else {
+                            const extractElement = L.DomUtil.create("div");
+                            const linkElement = getPoiLinkElement(
+                                switchOperation.target.id,
+                                `extract_${switchOperation.target.faction}`,
+                            );
+                            const spanElement = L.DomUtil.create("span");
+                            spanElement.classList.add("extract-name", switchOperation.target.faction);
+                            spanElement.textContent = switchOperation.target.name;
+                            linkElement.append(spanElement);
+                            extractElement.append(linkElement);
+                            popup.appendChild(extractElement);
+                        }
+                    }
+                    addElevation(sw, popup);
+                    return popup;
+                });
                 switchMarker.on("add", checkMarkerForActiveLayers);
                 switchMarker.on("click", activateMarkerLayer);
                 switchMarker.addTo(switches);
@@ -1559,11 +1659,13 @@ function Map() {
                     outline: rect,
                     riseOnHover: true,
                 });
-                const popup = L.DomUtil.create("div");
-                const hazardText = L.DomUtil.create("div", undefined, popup);
-                hazardText.textContent = hazard.name;
-                addElevation(hazard, popup);
-                hazardMarker.bindPopup(L.popup().setContent(popup));
+                hazardMarker.bindPopup(() => {
+                    const popup = L.DomUtil.create("div");
+                    const hazardText = L.DomUtil.create("div", undefined, popup);
+                    hazardText.textContent = hazard.name;
+                    addElevation(hazard, popup);
+                    return popup;
+                });
 
                 hazardMarker.on("mouseover", mouseHoverOutline);
                 hazardMarker.on("mouseout", mouseHoverOutline);
@@ -1606,11 +1708,13 @@ function Map() {
                         outline: rect,
                         riseOnHover: true,
                     });
-                    const popup = L.DomUtil.create("div");
-                    const hazardText = L.DomUtil.create("div", undefined, popup);
-                    hazardText.textContent = t("Mortar");
-                    addElevation(hazard, popup);
-                    hazardMarker.bindPopup(L.popup().setContent(popup));
+                    hazardMarker.bindPopup(() => {
+                        const popup = L.DomUtil.create("div");
+                        const hazardText = L.DomUtil.create("div", undefined, popup);
+                        hazardText.textContent = artyName;
+                        addElevation(hazard, popup);
+                        return popup;
+                    });
 
                     hazardMarker.on("mouseover", mouseHoverOutline);
                     hazardMarker.on("mouseout", mouseHoverOutline);
@@ -1696,23 +1800,16 @@ function Map() {
             map.layerControl.removeGroupFromMap(groupId);
         }
         //add quest markers
+        // the active/inactive classes are set by the effect after this one
         const questItems = L.layerGroup();
         const questObjectives = L.layerGroup();
-        const questSet = new Set();
+        const questIds = new Set();
+        const questMarkers = [];
         const hiddenTasks = mapSettingsRef.current.hiddenTasks ?? [];
-        const getMarkerClass = (quest, objective) => {
-            const classes = [];
-            if (quest.active && !objective.complete) {
-                classes.push("active-quest-marker");
-            } else {
-                classes.push("inactive-quest-marker");
-            }
-            if (hiddenTasks.includes(quest.id)) {
-                classes.push("hidden-task");
-            }
-            return classes.join(" ");
+        const getMarkerClass = (quest) => {
+            return hiddenTasks.includes(quest.id) ? "hidden-task" : "";
         };
-        for (const quest of quests) {
+        for (const quest of questMarkerSource) {
             for (const obj of quest.objectives) {
                 if (obj.possibleLocations) {
                     for (const loc of obj.possibleLocations) {
@@ -1726,12 +1823,12 @@ function Map() {
                             if (!positionIsInBounds(position)) {
                                 continue;
                             }
-                            questSet.add(quest);
+                            questIds.add(quest.id);
                             const questItemIcon = L.icon({
                                 iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_item.png`,
                                 iconSize: [24, 24],
                                 popupAnchor: [0, -12],
-                                className: getMarkerClass(quest, obj),
+                                className: getMarkerClass(quest),
                             });
                             const questItemMarker = L.marker(pos(position), {
                                 icon: questItemIcon,
@@ -1741,18 +1838,21 @@ function Map() {
                                 questId: quest.id,
                                 riseOnHover: true,
                             });
-                            const popupContent = L.DomUtil.create("div");
-                            const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
-                            popupContent.append(questLink);
-                            const questItem = L.DomUtil.create("div", "popup-item", popupContent);
-                            const questItemImage = L.DomUtil.create("img", "popup-item", questItem);
-                            questItemImage.setAttribute("src", `${obj.questItem.baseImageLink}`);
-                            questItem.append(`${obj.questItem.name}`);
-                            addElevation({ position }, popupContent);
-                            questItemMarker.bindPopup(L.popup().setContent(popupContent));
+                            questItemMarker.bindPopup(() => {
+                                const popupContent = L.DomUtil.create("div");
+                                const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
+                                popupContent.append(questLink);
+                                const questItem = L.DomUtil.create("div", "popup-item", popupContent);
+                                const questItemImage = L.DomUtil.create("img", "popup-item", questItem);
+                                questItemImage.setAttribute("src", `${obj.questItem.baseImageLink}`);
+                                questItem.append(`${obj.questItem.name}`);
+                                addElevation({ position }, popupContent);
+                                return popupContent;
+                            });
                             questItemMarker.on("add", checkMarkerForActiveLayers);
                             questItemMarker.on("click", activateMarkerLayer);
                             questItemMarker.addTo(questItems);
+                            questMarkers.push({ marker: questItemMarker, questId: quest.id, objectiveId: obj.id });
 
                             checkMarkerBounds(position, markerBoundsRef.current);
                         }
@@ -1766,7 +1866,7 @@ function Map() {
                         if (!positionIsInBounds(zone.position)) {
                             continue;
                         }
-                        questSet.add(quest);
+                        questIds.add(quest.id);
                         const rect = L.polygon(outlineToPoly(zone.outline), {
                             color: "#e5e200",
                             weight: 1,
@@ -1776,7 +1876,7 @@ function Map() {
                             iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_objective.png`,
                             iconSize: [24, 24],
                             popupAnchor: [0, -12],
-                            className: getMarkerClass(quest, obj),
+                            className: getMarkerClass(quest),
                         });
 
                         const zoneMarker = L.marker(pos(zone.position), {
@@ -1796,19 +1896,24 @@ function Map() {
                         zoneMarker.on("mouseover", mouseHoverOutline);
                         zoneMarker.on("mouseout", mouseHoverOutline);
                         zoneMarker.on("click", toggleForceOutline);
-                        const popupContent = L.DomUtil.create("div");
-                        const questLink = L.DomUtil.create("div", undefined, popupContent);
-                        questLink.append(getReactLink(`/task/${quest.normalizedName}`, quest.name));
-                        const objectiveText = L.DomUtil.create("div", undefined, popupContent);
-                        objectiveText.textContent = `- ${obj.description}`;
-                        addElevation(zone, popupContent);
-                        zoneMarker.bindPopup(L.popup().setContent(popupContent));
+                        zoneMarker.bindPopup(() => {
+                            const popupContent = L.DomUtil.create("div");
+                            const questLink = L.DomUtil.create("div", undefined, popupContent);
+                            questLink.append(getReactLink(`/task/${quest.normalizedName}`, quest.name));
+                            const objectiveText = L.DomUtil.create("div", undefined, popupContent);
+                            objectiveText.textContent = `- ${obj.description}`;
+                            addElevation(zone, popupContent);
+                            return popupContent;
+                        });
                         zoneMarker.on("add", checkMarkerForActiveLayers);
                         L.layerGroup([rect, zoneMarker]).addTo(questObjectives);
+                        questMarkers.push({ marker: zoneMarker, questId: quest.id, objectiveId: obj.id });
                     }
                 }
             }
         }
+        questMarkersRef.current = questMarkers;
+        mapQuestIdsRef.current = questIds;
         if (Object.keys(questItems._layers).length > 0) {
             addLayer(questItems, "quest_item", "Tasks");
         }
@@ -1823,8 +1928,33 @@ function Map() {
             }
         }
         refreshMapSearch();
-        mapRef.current?.searchControl?.setTasks([...questSet].sort((a, b) => a.name.localeCompare(b.name)));
-    }, [mapData, quests, addLayer]);
+    }, [mapData, questMarkerSource, addLayer]);
+
+    // update task markers and the task filter for the player's progress
+    useEffect(() => {
+        if (mapData?.projection !== "interactive" || !mapQuestIdsRef.current) {
+            return;
+        }
+        const questsById = Object.fromEntries(quests.map((quest) => [quest.id, quest]));
+        const hiddenTasks = mapSettingsRef.current.hiddenTasks ?? [];
+        for (const { marker, questId, objectiveId } of questMarkersRef.current) {
+            const quest = questsById[questId];
+            const objective = quest?.objectives.find((obj) => obj.id === objectiveId);
+            const active = Boolean(quest?.active && !objective?.complete);
+            const classes = [active ? "active-quest-marker" : "inactive-quest-marker"];
+            if (hiddenTasks.includes(questId)) {
+                classes.push("hidden-task");
+            }
+            // used if the marker is removed and added again
+            marker.options.icon.options.className = classes.join(" ");
+            // the search control sets hidden-task on the marker element, so only the progress classes are changed here
+            const element = marker.getElement();
+            element?.classList.toggle("active-quest-marker", active);
+            element?.classList.toggle("inactive-quest-marker", !active);
+        }
+        const mapQuests = [...mapQuestIdsRef.current].map((id) => questsById[id]).filter(Boolean);
+        mapRef.current?.searchControl?.setTasks(mapQuests.sort((a, b) => a.name.localeCompare(b.name)));
+    }, [mapData, questMarkerSource, quests]);
 
     // for markers requiring game items
     useEffect(() => {
@@ -1844,6 +1974,11 @@ function Map() {
         for (const layerId of layerIds) {
             map.layerControl.removeLayerFromMap(layerId);
         }
+
+        // Look items up by id; searching the full list for every marker is slow.
+        // (Plain objects because this component's name shadows the built-in Map.)
+        const itemIndexes = Object.fromEntries(markerItems.map((item, index) => [item.id, index]));
+        const itemsById = Object.fromEntries(markerItems.map((item) => [item.id, item]));
 
         //add extracts
         if (mapData.extracts.length > 0) {
@@ -1891,42 +2026,40 @@ function Map() {
                 extractMarker.on("mouseover", mouseHoverOutline);
                 extractMarker.on("mouseout", mouseHoverOutline);
                 extractMarker.on("click", toggleForceOutline);
-                let popup;
-                if (extract.switches?.length > 0) {
-                    popup ??= L.DomUtil.create("div");
-                    const textElement = L.DomUtil.create("div");
-                    textElement.textContent = `${tMaps("Activated by")}:`;
-                    popup.appendChild(textElement);
-                    for (const sw of extract.switches) {
-                        const linkElement = getPoiLinkElement(sw.id, "switch");
-                        const nameElement = L.DomUtil.create("span");
-                        nameElement.innerHTML = `<strong>${sw.name}</strong>`;
-                        linkElement.append(nameElement);
-                        popup.appendChild(linkElement);
-                    }
-                }
-                if (extract.transferItem) {
-                    popup ??= L.DomUtil.create("div");
-                    let itemCount = "";
-                    if (extract.transferItem.count > 1) {
-                        itemCount = ` x ${extract.transferItem.count.toLocaleString()}`;
-                    }
-                    const transferItem = items.find((i) => i.id === extract.transferItem.item.id);
-                    const transferText = L.DomUtil.create("div", undefined, popup);
-                    transferText.innerText = `${tMaps("Required item")}:`;
-                    const itemName = `${transferItem?.name ?? "???"}${itemCount}`;
-                    const itemImage = L.DomUtil.create("img", "popup-item");
-                    itemImage.setAttribute("src", `${transferItem?.baseImageLink ?? "#"}`);
-                    const itemLink = getReactLink(`/item/${transferItem?.normalizedName ?? ""}`, itemImage);
-                    itemLink.setAttribute("title", itemName);
-                    itemLink.append(itemName);
-                    popup.append(itemLink);
-                }
-
-                if (popup || showElevation) {
-                    popup ??= L.DomUtil.create("div");
-                    addElevation(extract, popup);
-                    extractMarker.bindPopup(L.popup().setContent(popup));
+                if (extract.switches?.length > 0 || extract.transferItem || showElevation) {
+                    extractMarker.bindPopup(() => {
+                        const popup = L.DomUtil.create("div");
+                        if (extract.switches?.length > 0) {
+                            const textElement = L.DomUtil.create("div");
+                            textElement.textContent = `${tMaps("Activated by")}:`;
+                            popup.appendChild(textElement);
+                            for (const sw of extract.switches) {
+                                const linkElement = getPoiLinkElement(sw.id, "switch");
+                                const nameElement = L.DomUtil.create("span");
+                                nameElement.innerHTML = `<strong>${sw.name}</strong>`;
+                                linkElement.append(nameElement);
+                                popup.appendChild(linkElement);
+                            }
+                        }
+                        if (extract.transferItem) {
+                            let itemCount = "";
+                            if (extract.transferItem.count > 1) {
+                                itemCount = ` x ${extract.transferItem.count.toLocaleString()}`;
+                            }
+                            const transferItem = itemsById[extract.transferItem.item.id];
+                            const transferText = L.DomUtil.create("div", undefined, popup);
+                            transferText.innerText = `${tMaps("Required item")}:`;
+                            const itemName = `${transferItem?.name ?? "???"}${itemCount}`;
+                            const itemImage = L.DomUtil.create("img", "popup-item");
+                            itemImage.setAttribute("src", `${transferItem?.baseImageLink ?? "#"}`);
+                            const itemLink = getReactLink(`/item/${transferItem?.normalizedName ?? ""}`, itemImage);
+                            itemLink.setAttribute("title", itemName);
+                            itemLink.append(itemName);
+                            popup.append(itemLink);
+                        }
+                        addElevation(extract, popup);
+                        return popup;
+                    });
                 }
                 extractMarker.on("add", checkMarkerForActiveLayers);
                 L.layerGroup([rect, extractMarker]).addTo(extractLayers[faction]);
@@ -1965,9 +2098,11 @@ function Map() {
                     transitMarker.on("mouseout", mouseHoverOutline);
                     transitMarker.on("click", toggleForceOutline);
                     if (showElevation) {
-                        const popup = L.DomUtil.create("div");
-                        addElevation(transit, popup);
-                        transitMarker.bindPopup(L.popup().setContent(popup));
+                        transitMarker.bindPopup(() => {
+                            const popup = L.DomUtil.create("div");
+                            addElevation(transit, popup);
+                            return popup;
+                        });
                     }
                     transitMarker.on("add", checkMarkerForActiveLayers);
                     L.layerGroup([rect, transitMarker]).addTo(extractLayers.transit);
@@ -1986,7 +2121,7 @@ function Map() {
         if (mapData.locks.length > 0) {
             const locks = L.layerGroup();
             for (const lock of mapData.locks) {
-                const key = items.find((i) => i.id === lock.key.id);
+                const key = itemsById[lock.key.id];
                 if (!key) {
                     continue;
                 }
@@ -2001,7 +2136,7 @@ function Map() {
                     iconSize: [24, 24],
                     popupAnchor: [0, -12],
                 });
-                var lockTypeText;
+                let lockTypeText;
                 if (lock.lockType === "door") {
                     lockTypeText = tMaps("Door");
                 } else if (lock.lockType === "container") {
@@ -2020,21 +2155,22 @@ function Map() {
                     riseOnHover: true,
                 });
 
-                const popupContent = L.DomUtil.create("div");
-                const lockTypeNode = L.DomUtil.create("div", undefined, popupContent);
-                lockTypeNode.innerHTML = `<strong>${lockTypeText}</strong>`;
-                if (lock.needsPower) {
-                    const powerNode = L.DomUtil.create("div", undefined, popupContent);
-                    powerNode.innerHTML = `<em>${tMaps("Needs power")}</em>`;
-                }
-                const lockImage = L.DomUtil.create("img", "popup-item");
-                lockImage.setAttribute("src", `${key.baseImageLink}`);
-                const lockLink = getReactLink(`/item/${key.normalizedName}`, lockImage);
-                lockLink.append(`${key.name}`);
-                popupContent.append(lockLink);
-                addElevation(lock, popupContent);
-
-                lockMarker.bindPopup(L.popup().setContent(popupContent));
+                lockMarker.bindPopup(() => {
+                    const popupContent = L.DomUtil.create("div");
+                    const lockTypeNode = L.DomUtil.create("div", undefined, popupContent);
+                    lockTypeNode.innerHTML = `<strong>${lockTypeText}</strong>`;
+                    if (lock.needsPower) {
+                        const powerNode = L.DomUtil.create("div", undefined, popupContent);
+                        powerNode.innerHTML = `<em>${tMaps("Needs power")}</em>`;
+                    }
+                    const lockImage = L.DomUtil.create("img", "popup-item");
+                    lockImage.setAttribute("src", `${key.baseImageLink}`);
+                    const lockLink = getReactLink(`/item/${key.normalizedName}`, lockImage);
+                    lockLink.append(`${key.name}`);
+                    popupContent.append(lockLink);
+                    addElevation(lock, popupContent);
+                    return popupContent;
+                });
                 lockMarker.on("add", checkMarkerForActiveLayers);
                 lockMarker.on("click", activateMarkerLayer);
                 lockMarker.addTo(locks);
@@ -2047,11 +2183,8 @@ function Map() {
         //add loose loot
         if (mapData.lootLoose.length > 0) {
             const looseLootLayers = {};
-            // Look items and categories up by id; searching the full lists for every loot point is slow.
-            // (Plain objects because this component's name shadows the built-in Map.)
-            const itemIndexes = Object.fromEntries(items.map((item, index) => [item.id, index]));
             const handbookCategories = Object.fromEntries(
-                handbook.handbookCategories.map((category) => [category.id, category]),
+                markerHandbookCategories.map((category) => [category.id, category]),
             );
             for (const looseLoot of mapData.lootLoose) {
                 if (!positionIsInBounds(looseLoot.position)) {
@@ -2061,7 +2194,7 @@ function Map() {
                 const lootItems = [...new Set(looseLoot.items.map((lootItem) => itemIndexes[lootItem.id]))]
                     .filter((index) => index !== undefined)
                     .sort((a, b) => a - b)
-                    .map((index) => items[index]);
+                    .map((index) => markerItems[index]);
                 if (lootItems.length === 0) {
                     continue;
                 }
@@ -2070,7 +2203,7 @@ function Map() {
                 let markerTitle = t("Loose Loot");
                 let className = "";
                 const markerCategories = lootItems.reduce((markerCategories, item) => {
-                    const category = handbookCategories[item.handbookCategories[0]?.id];
+                    const category = handbookCategories[item.handbookCategoryId];
                     if (category) {
                         markerCategories.add(category);
                     }
@@ -2112,24 +2245,11 @@ function Map() {
                     categories: [...markerCategories].map((cat) => cat.normalizedName),
                 });
 
-                const popup = L.DomUtil.create("div");
-                const popupContent = L.DomUtil.create("div", undefined, popup);
-                //L.DomUtil.create('div', undefined, popupContent).textContent = JSON.stringify(looseLoot.position);
                 for (const lootItem of lootItems) {
-                    //const lootContent = L.DomUtil.create('div', undefined, popupContent);
-                    const lootImage = L.DomUtil.create("img", "popup-item");
-                    lootImage.setAttribute("src", `${lootItem.baseImageLink}`);
-                    const lootLink = getReactLink(`/item/${lootItem.normalizedName}`, lootImage);
-                    lootLink.setAttribute("title", lootItem.name);
-                    if (className) {
-                        lootLink.append(`${lootItem.name}`);
-                    }
-                    popupContent.append(lootLink);
-                    const category = handbookCategories[lootItem.handbookCategories[0]?.id];
+                    const category = handbookCategories[lootItem.handbookCategoryId];
                     if (!category) {
                         continue;
                     }
-                    markerCategories.add(category.id);
                     if (!looseLootLayers[category.normalizedName]) {
                         looseLootLayers[category.normalizedName] = {
                             layer: L.layerGroup({ category: category.normalizedName }),
@@ -2140,8 +2260,22 @@ function Map() {
                     lootMarker.addTo(looseLootLayers[category.normalizedName].layer);
                 }
 
-                addElevation(looseLoot, popup);
-                lootMarker.bindPopup(L.popup().setContent(popup));
+                lootMarker.bindPopup(() => {
+                    const popup = L.DomUtil.create("div");
+                    const popupContent = L.DomUtil.create("div", undefined, popup);
+                    for (const lootItem of lootItems) {
+                        const lootImage = L.DomUtil.create("img", "popup-item");
+                        lootImage.setAttribute("src", `${lootItem.baseImageLink}`);
+                        const lootLink = getReactLink(`/item/${lootItem.normalizedName}`, lootImage);
+                        lootLink.setAttribute("title", lootItem.name);
+                        if (className) {
+                            lootLink.append(`${lootItem.name}`);
+                        }
+                        popupContent.append(lootLink);
+                    }
+                    addElevation(looseLoot, popup);
+                    return popup;
+                });
 
                 lootMarker.on("add", checkMarkerForActiveLayers);
                 lootMarker.on("click", activateMarkerLayer);
@@ -2165,7 +2299,7 @@ function Map() {
             }
         }
         refreshMapSearch();
-    }, [mapData, items, handbook, addLayer, t, tMaps, getPoiLinkElement]);
+    }, [mapData, markerItems, markerHandbookCategories, addLayer, t, tMaps, getPoiLinkElement]);
 
     useEffect(() => {
         if (!mapData || mapData.projection !== "interactive") {
