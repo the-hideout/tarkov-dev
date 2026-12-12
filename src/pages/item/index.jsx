@@ -367,6 +367,10 @@ function Item() {
 
     const hasProperties = !!currentItemData.properties;
 
+    // Width-to-height ratio of the item's image (63px per grid cell plus a 1px border), so the
+    // image panel can widen for long items instead of shrinking them to fit a fixed column
+    const imageAspectRatio = ((currentItemData.width || 1) * 63 + 1) / ((currentItemData.height || 1) * 63 + 1);
+
     const containsItems = currentItemData?.containsItems?.length > 0;
 
     const hasBarters = barters.some((barter) => {
@@ -607,7 +611,10 @@ The max profitable price is impacted by the intel center and hideout management 
                             )}
                         </div>
                     </div>
-                    <div className="entity-icon-cont item-icon-cont">
+                    <div
+                        className="entity-icon-cont item-icon-cont"
+                        style={{ "--item-image-aspect": imageAspectRatio }}
+                    >
                         <div className="item-image-display">
                             <ItemImage
                                 item={currentItemData}
