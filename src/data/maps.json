@@ -510,9 +510,13 @@
                 "tileSize": 256,
                 "minZoom": 2,
                 "maxZoom": 6,
-                "transform": [0.239, 168.65, 0.239, 136.35],
+                "transform": [0.23896557775529176, 168.6241482183996, 0.23896557775529176, 136.3617596092633],
                 "coordinateRotation": 180,
                 "bounds": [
+                    [705.64, -305.53],
+                    [-365.64, 235.54]
+                ],
+                "svgBounds": [
                     [698, -307],
                     [-372, 237]
                 ],
@@ -520,13 +524,13 @@
                 "authorLink": "https://github.com/the-hideout/tarkov-dev-svg-maps/",
                 "svgPath": "https://assets.tarkov.dev/maps/svg/Customs.svg",
                 "svgLayer": "Ground_Level",
-                "tilePath": "https://assets.tarkov.dev/maps/customs_0.16/main/{z}/{x}/{y}.png",
+                "tilePath": "https://assets.tarkov.dev/maps/customs_26-12-18/main/{z}/{x}/{y}.png",
                 "heightRange": [-1000, 1000],
                 "layers": [
                     {
                         "name": "2nd Floor",
                         "svgLayer": "Second_Floor",
-                        "tilePath": "https://assets.tarkov.dev/maps/customs_0.16/2nd/{z}/{x}/{y}.png",
+                        "tilePath": "https://assets.tarkov.dev/maps/customs_26-12-18/2nd/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {
@@ -573,7 +577,7 @@
                     {
                         "name": "3rd Floor",
                         "svgLayer": "Third_Floor",
-                        "tilePath": "https://assets.tarkov.dev/maps/customs_0.16/3rd/{z}/{x}/{y}.png",
+                        "tilePath": "https://assets.tarkov.dev/maps/customs_26-12-18/3rd/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {
@@ -596,7 +600,7 @@
                     },
                     {
                         "name": "4th Floor",
-                        "tilePath": "https://assets.tarkov.dev/maps/customs_0.16/4th/{z}/{x}/{y}.png",
+                        "tilePath": "https://assets.tarkov.dev/maps/customs_26-12-18/4th/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {
@@ -608,7 +612,7 @@
                     {
                         "name": "Underground",
                         "svgLayer": "Underground_Level",
-                        "tilePath": "https://assets.tarkov.dev/maps/customs_0.16/underground/{z}/{x}/{y}.png",
+                        "tilePath": "https://assets.tarkov.dev/maps/customs_26-12-18/underground/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {
