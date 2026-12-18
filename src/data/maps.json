@@ -1239,7 +1239,7 @@
                     {
                         "name": "2nd Floor",
                         "svgLayer": "First_Floor",
-                        "show": true,
+                        "show": false,
                         "extents": [
                             {
                                 "height": [25, 34],
