@@ -895,6 +895,8 @@ function Map() {
 
         let svgLayer = false;
         let svgLoaded = Promise.resolve();
+        let svgElement = false;
+        const svgBounds = mapData.svgBounds ? getBounds(mapData.svgBounds) : bounds;
         if (mapData.svgPath) {
             if (svgFromGit) {
                 mapData.svgPath = mapData.svgPath.replace(
@@ -903,8 +905,7 @@ function Map() {
                 );
             }
 
-            const svgBounds = mapData.svgBounds ? getBounds(mapData.svgBounds) : bounds;
-            const svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             svgElement.setAttribute("xmlns", "http://www.w3.org/2000/svg");
             svgLoaded = fetch(mapData.svgPath)
                 .then((response) => response.text())
@@ -1009,7 +1010,43 @@ function Map() {
                     if (!layer.svgLayer && !layer.tilePath) {
                         continue;
                     }
-                    if (usedStyle === "svg") {
+                    if (usedStyle === "svg" && !svgParent) {
+                        if (!svgElement) {
+                            continue;
+                        }
+                        // base layer is a tile layer, so we need an actual svg overlay
+                        // containing only this level's layer group(s) from the map svg
+                        const levelSvgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                        levelSvgElement.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+                        svgLoaded
+                            .then(() => {
+                                const innerSvg = svgElement.children[0]?.cloneNode(true);
+                                if (!innerSvg) {
+                                    return;
+                                }
+                                for (const child of [...innerSvg.children]) {
+                                    const keep =
+                                        child.nodeName === "defs" ||
+                                        child.nodeName === "style" ||
+                                        (child.nodeName === "g" &&
+                                            !!child.id &&
+                                            (child.id === layer.svgLayer ||
+                                                child.dataset?.["keepWithGroup"] === layer.svgLayer));
+                                    if (!keep) {
+                                        child.remove();
+                                        continue;
+                                    }
+                                    child.classList?.remove("hidden-layer", "base-layer");
+                                }
+                                levelSvgElement.appendChild(innerSvg);
+                                levelSvgElement.setAttribute("viewBox", innerSvg.getAttribute("viewBox"));
+                            })
+                            .catch(() => {});
+                        heightLayer = L.svgOverlay(levelSvgElement, svgBounds, {
+                            ...layerOptions,
+                            className: "level-layer",
+                        });
+                    } else if (usedStyle === "svg") {
                         // create dummy layer for leaflet to remove
                         // actual layer display changes are handled in the layer add and remove events
                         const svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
