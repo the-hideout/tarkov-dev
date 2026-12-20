@@ -725,6 +725,7 @@ function Map() {
             "spawn_pmc": tMaps("PMC"),
             "spawn_scav": tMaps("Scav"),
             "spawn_boss": tMaps("Boss"),
+            "spawn_ai_pmc": tMaps("AI PMC spawn points"),
             "quest_item": tMaps("Item"),
             "quest_objective": tMaps("Objective"),
             "lock": tMaps("Locks"),
@@ -756,14 +757,14 @@ function Map() {
     );
 
     const addLayer = useCallback(
-        (layer, layerKey, groupKey, layerName, imageUrl) => {
+        (layer, layerKey, groupKey, layerName, imageUrl, parent) => {
             /*for (const layerId in layer._layers) {
             const l = layer._layers[layerId];
             l.options.layerKey = layerKey;
             l.options.groupKey = groupKey;
         };*/
             layer.key = layerKey;
-            const layerOptions = getLayerOptions(layerKey, groupKey, layerName, imageUrl);
+            const layerOptions = { ...getLayerOptions(layerKey, groupKey, layerName, imageUrl), ...parent };
             if (!layerOptions.layerHidden) {
                 layer.addTo(mapRef.current);
             }
@@ -1259,6 +1260,12 @@ function Map() {
                 "af": L.layerGroup(),
                 "bloodhound": L.layerGroup(),
             };
+            const bossSpawnLayers = {};
+            // in PvE the game spawns AI PMC squads through boss waves, so the API lists them as bosses;
+            // they go in the PMC group so they are not mistaken for bosses
+            const aiPmcKeys = ["bear", "usec"];
+            const hasAiPmcs = mapData.bosses.some((boss) => aiPmcKeys.includes(boss.normalizedName));
+            const aiPmcLayer = L.layerGroup();
             for (const spawn of mapData.spawns) {
                 if (!positionIsInBounds(spawn.position)) {
                     continue;
@@ -1296,9 +1303,20 @@ function Map() {
                     } else {
                         spawnType = "boss";
                     }
+                } else if (spawn.categories.includes("botpmc") && hasAiPmcs) {
+                    // spawn points the game marks for AI PMCs
+                    spawnType = "ai_pmc";
                 } else if (spawn.categories.includes("player")) {
                     if (spawn.sides.includes("pmc") || spawn.sides.includes("all")) {
                         spawnType = "pmc";
+                    } else if (spawn.sides.includes("scav")) {
+                        // player scav spawn points, most of which are bot scav spawns too
+                        if (spawn.categories.includes("sniper")) {
+                            spawnType = "sniper_scav";
+                            markerClass = "sniper-spawn";
+                        } else {
+                            spawnType = "scav";
+                        }
                     } else {
                         //console.error(`Unusual spawn: ${spawn.sides}, ${spawn.categories}`);
                         continue;
@@ -1319,7 +1337,7 @@ function Map() {
                 }
 
                 const spawnIcon = L.icon({
-                    iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`,
+                    iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.${spawnType === "ai_pmc" ? "svg" : "png"}`,
                     iconSize: [24, 24],
                     popupAnchor: [0, -12],
                     className: markerClass,
@@ -1354,22 +1372,133 @@ function Map() {
                 }
                 addElevation(spawn, popupContent);
 
-                const marker = L.marker(pos(spawn.position), {
-                    icon: spawnIcon,
-                    position: spawn.position,
-                    riseOnHover: true,
-                });
-                if (popupContent.childNodes.length > 0) {
-                    marker.bindPopup(L.popup().setContent(popupContent));
+                const createSpawnMarker = (content, icon = spawnIcon) => {
+                    const marker = L.marker(pos(spawn.position), {
+                        icon,
+                        position: spawn.position,
+                        riseOnHover: true,
+                    });
+                    if (content.childNodes.length > 0) {
+                        marker.bindPopup(L.popup().setContent(content));
+                    }
+                    marker.position = spawn.position;
+                    marker.on("add", checkMarkerForActiveLayers);
+                    marker.on("click", activateMarkerLayer);
+                    return marker;
+                };
+
+                if (bosses.length > 0) {
+                    // one marker per boss so each boss can be toggled on its own layer
+                    bosses.forEach((boss, index) => {
+                        if (!bossSpawnLayers[boss.normalizedName]) {
+                            bossSpawnLayers[boss.normalizedName] = { name: boss.name, layer: L.layerGroup() };
+                        }
+                        let bossIcon = spawnIcon;
+                        if (boss.imagePortraitLink) {
+                            // the boss's face in a circle; bosses sharing a point are fanned out so all can be seen
+                            const iconSize = 28;
+                            const shift = (index - (bosses.length - 1) / 2) * 20;
+                            const portraitClass = aiPmcKeys.includes(boss.normalizedName)
+                                ? "boss-portrait-marker ai-pmc"
+                                : "boss-portrait-marker";
+                            bossIcon = L.divIcon({
+                                html: `<img src="${boss.imagePortraitLink}" alt="" />`,
+                                className: portraitClass,
+                                iconSize: [iconSize, iconSize],
+                                iconAnchor: [iconSize / 2 - shift, iconSize / 2],
+                                popupAnchor: [shift, -iconSize / 2],
+                            });
+                            bossSpawnLayers[boss.normalizedName].image = boss.imagePortraitLink;
+                        } else if (spawnType !== "boss") {
+                            // bosses with their own marker icon show it in the layer list
+                            bossSpawnLayers[boss.normalizedName].image =
+                                `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`;
+                        }
+                        createSpawnMarker(popupContent.cloneNode(true), bossIcon).addTo(
+                            bossSpawnLayers[boss.normalizedName].layer,
+                        );
+                    });
+                } else if (spawnType === "ai_pmc") {
+                    createSpawnMarker(popupContent).addTo(aiPmcLayer);
+                } else {
+                    createSpawnMarker(popupContent).addTo(spawnLayers[spawnType]);
                 }
-                marker.position = spawn.position;
-                marker.on("add", checkMarkerForActiveLayers);
-                marker.on("click", activateMarkerLayer);
-                marker.addTo(spawnLayers[spawnType]);
 
                 checkMarkerBounds(spawn.position, markerBoundsRef.current);
             }
+
+            // settings saved before each boss had its own layer used the shared "spawn_boss" key
+            // or a "spawn_<boss>" key for bosses with their own icon
+            const hiddenLayers = mapSettingsRef.current.hiddenLayers;
+            const oldBossLayerKeys = ["spawn_boss", ...Object.keys(bossSpawnLayers).map((key) => `spawn_${key}`)];
+            if (hiddenLayers.some((key) => oldBossLayerKeys.includes(key))) {
+                const migratedHiddenLayers = Object.keys(bossSpawnLayers)
+                    .filter((key) => hiddenLayers.includes("spawn_boss") || hiddenLayers.includes(`spawn_${key}`))
+                    .map((key) => `spawn_boss_${key}`)
+                    .filter((key) => !hiddenLayers.includes(key));
+                mapSettingsRef.current.hiddenLayers = [
+                    ...hiddenLayers.filter((key) => !oldBossLayerKeys.includes(key)),
+                    ...migratedHiddenLayers,
+                ];
+                updateSavedMapSettings();
+            }
+
+            const bossEntries = Object.entries(bossSpawnLayers).filter(([bossKey]) => !aiPmcKeys.includes(bossKey));
+            const aiPmcEntries = Object.entries(bossSpawnLayers).filter(([bossKey]) => aiPmcKeys.includes(bossKey));
+            const hasAiPmcLayers = aiPmcEntries.length > 0 || Object.keys(aiPmcLayer._layers).length > 0;
             for (const key in spawnLayers) {
+                if (key === "pmc" && hasAiPmcLayers) {
+                    // every kind of PMC spawn goes in one "PMC" group: player spawns, AI PMC squads and AI PMC spawn points
+                    const pmcParent = {
+                        parentKey: "spawn_pmc_group",
+                        parentName: tMaps("PMC"),
+                        parentImage: `${process.env.PUBLIC_URL}/maps/interactive/spawn_pmc.png`,
+                        parentCollapsed: Boolean(mapSettingsRef.current.collapsedGroups?.includes("spawn_pmc_group")),
+                    };
+                    if (Object.keys(spawnLayers.pmc._layers).length > 0) {
+                        addLayer(spawnLayers.pmc, "spawn_pmc", "Spawns", tMaps("Players"), undefined, pmcParent);
+                    }
+                    for (const [bossKey, bossLayer] of aiPmcEntries) {
+                        addLayer(
+                            bossLayer.layer,
+                            `spawn_boss_${bossKey}`,
+                            "Spawns",
+                            bossLayer.name,
+                            bossLayer.image,
+                            pmcParent,
+                        );
+                    }
+                    if (Object.keys(aiPmcLayer._layers).length > 0) {
+                        addLayer(
+                            aiPmcLayer,
+                            "spawn_ai_pmc_points",
+                            "Spawns",
+                            categories.spawn_ai_pmc,
+                            `${process.env.PUBLIC_URL}/maps/interactive/spawn_ai_pmc.svg`,
+                            pmcParent,
+                        );
+                    }
+                    continue;
+                }
+                if (key === "boss") {
+                    const bossParent = {
+                        parentKey: "spawn_boss",
+                        parentName: bossEntries.length > 1 ? tMaps("Bosses") : tMaps("Boss"),
+                        parentImage: `${process.env.PUBLIC_URL}/maps/interactive/spawn_boss.png`,
+                        parentCollapsed: Boolean(mapSettingsRef.current.collapsedGroups?.includes("spawn_boss")),
+                    };
+                    for (const [bossKey, bossLayer] of bossEntries) {
+                        addLayer(
+                            bossLayer.layer,
+                            `spawn_boss_${bossKey}`,
+                            "Spawns",
+                            bossLayer.name,
+                            bossLayer.image,
+                            bossParent,
+                        );
+                    }
+                    continue;
+                }
                 if (Object.keys(spawnLayers[key]._layers).length > 0) {
                     addLayer(spawnLayers[key], `spawn_${key}`, "Spawns");
                 }
@@ -2165,7 +2294,7 @@ function Map() {
             }
         }
         refreshMapSearch();
-    }, [mapData, items, handbook, addLayer, t, tMaps, getPoiLinkElement]);
+    }, [mapData, items, handbook, addLayer, t, tMaps, getPoiLinkElement, updateSavedMapSettings]);
 
     useEffect(() => {
         if (!mapData || mapData.projection !== "interactive") {
