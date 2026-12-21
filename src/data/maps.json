@@ -2802,11 +2802,26 @@
             {
                 "key": "terminal",
                 "projection": "interactive",
-                "minZoom": 2,
+                "minZoom": 1,
                 "maxZoom": 6,
-                "transform": [0.20, 0, 0.20, 0],
+                "transform": [
+                    0.2612244897959184,
+                    109.71428571428572,
+                    0.2612244897959184,
+                    143.67346938775512
+                ],
                 "coordinateRotation": 180,
                 "bounds": [
+                    [
+                        420,
+                        -550
+                    ],
+                    [
+                        -390.0073242187499,
+                        429.9999999999999
+                    ]
+                ],
+                "svgBounds": [
                     [463, -580], 
                     [-433, 475]
                 ],
@@ -2814,6 +2829,7 @@
                 "authorLink": "https://github.com/the-hideout/tarkov-dev-svg-maps/",
                 "svgPath": "https://assets.tarkov.dev/maps/svg/Terminal.svg",
                 "svgLayer": "Ground_Level",
+                "tilePath": "https://maps.tarkov.dev/terminal/satellite/{z}/{x}/{y}.png",
                 "layers": [],
                 "labels": []
             },
