@@ -1055,18 +1055,8 @@
                 "layerLabel": "Infirmary (0)",
                 "layers": [
                     {
-                        "name": "Infirmary (0)",
-                        "tilePath": "https://maps.tarkov.dev/icebreaker/0_infirmary/{z}/{x}/{y}.png",
-                        "show": true,
-                        "extents": [
-                            {
-                                "height": [18.2, 20.8]
-                            }
-                        ]
-                    },
-                    {
                         "name": "Helipad (1)",
-                        "tilePath": "https://maps.tarkov.dev/icebreaker/01_helipad/{z}/{x}/{y}.png",
+                        "tilePath": "https://maps.tarkov.dev/icebreaker/1_helipad/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {
@@ -1076,7 +1066,7 @@
                     },
                     {
                         "name": "Gym/Canteen (2)",
-                        "tilePath": "https://maps.tarkov.dev/icebreaker/02_gym_canteen/{z}/{x}/{y}.png",
+                        "tilePath": "https://maps.tarkov.dev/icebreaker/2_gym_canteen/{z}/{x}/{y}.png",
                         "show": false,
                         "extents": [
                             {

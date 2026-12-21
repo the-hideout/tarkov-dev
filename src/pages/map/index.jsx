@@ -983,12 +983,51 @@ function Map() {
                     layerControl.removeLayer(existingLayer);
                     if (map.hasLayer(existingLayer)) {
                         map.removeLayer(existingLayer);
-                        selectedLayer = existingLayer.options.name;
+                        if (existingLayer.options.layerType === "level") {
+                            selectedLayer = existingLayer.options.name;
+                        }
                     }
                 }
                 if (!mapData.layers) {
                     return;
                 }
+
+                // if the main map layer has a label, list it with the levels as a level that can't be un-selected
+                // the layer itself is an empty placeholder; it's "on" whenever no other level is shown
+                let baseLevelLayer;
+                if (mapData.layerLabel) {
+                    baseLevelLayer = L.layerGroup([], {
+                        type: "map-layer",
+                        layerType: "base-level",
+                        preventUncheck: true,
+                    });
+                    baseLevelLayer.on("add", () => {
+                        layerControl.updateBadge(tMaps(mapData.layerLabel));
+                    });
+                    layerControl.addOverlay(baseLevelLayer, tMaps(mapData.layerLabel), {
+                        groupName: tMaps("Levels"),
+                    });
+                }
+                const showBaseLevel = () => {
+                    if (!baseLevelLayer || map.hasLayer(baseLevelLayer) || !map.hasLayer(baseLayer)) {
+                        return;
+                    }
+                    if (!layerControl._getLayer(L.Util.stamp(baseLevelLayer))) {
+                        // a different map or map style has replaced this one
+                        return;
+                    }
+                    const levelShown = Object.values(map._layers).some((l) => l.options?.layerType === "level");
+                    if (levelShown) {
+                        return;
+                    }
+                    baseLevelLayer.addTo(map);
+                    if (layerControl._handlingClick) {
+                        // the control skips redrawing while it handles a click, so redraw once the click is done
+                        // to show the base level as selected
+                        setTimeout(() => layerControl._update(), 0);
+                    }
+                };
+
                 for (const layer of mapData.layers) {
                     let heightLayer;
 
@@ -1094,6 +1133,9 @@ function Map() {
                             });
                         }
                         map.layerControl.updateBadge(tMaps(layer.name));
+                        if (baseLevelLayer && map.hasLayer(baseLevelLayer)) {
+                            baseLevelLayer.removeFrom(map);
+                        }
                     });
                     heightLayer.on("remove", () => {
                         /*const heightLayer = Object.values(map._layers).findLast((l) => l.options?.extents);
@@ -1103,11 +1145,16 @@ function Map() {
                         for (const marker of Object.values(map._layers)) {
                             checkMarkerForActiveLayers(marker);
                         }
-                        const layers = Object.values(map._layers).filter((l) => l.options.type === "map-layer");
+                        const layers = Object.values(map._layers).filter(
+                            (l) => l.options.type === "map-layer" && l.options.layerType !== "base-level",
+                        );
                         if (layers.length !== 1) {
                             return;
                         }
-                        map.layerControl.updateBadge();
+                        // selecting the base level adds it before removing the previous level, so keep its badge
+                        map.layerControl.updateBadge(
+                            map.hasLayer(baseLevelLayer) ? tMaps(mapData.layerLabel) : undefined,
+                        );
                         if (baseLayer._image) {
                             baseLayer._image.classList.remove("off-level");
                         } else if (baseLayer._container) {
@@ -1123,6 +1170,7 @@ function Map() {
                                 break;
                             }
                         }
+                        showBaseLevel();
                     });
 
                     const activateLayer = selectedLayer === layer.name || (!selectedLayer && layer.show);
@@ -1132,6 +1180,7 @@ function Map() {
 
                     layerControl.addOverlay(heightLayer, tMaps(layer.name), { groupName: tMaps("Levels") });
                 }
+                showBaseLevel();
             });
         }
 
