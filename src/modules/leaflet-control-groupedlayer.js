@@ -376,6 +376,14 @@ L.Control.GroupedLayers = L.Control.extend({
 
         input.layerId = L.Util.stamp(obj.layer);
         input.groupID = obj.group.id;
+        if (obj.layer.options?.preventUncheck) {
+            // layers like the base map level can be selected, but not un-selected directly
+            L.DomEvent.on(input, "click", () => {
+                if (!input.checked) {
+                    input.checked = true;
+                }
+            });
+        }
         L.DomEvent.on(input, "click", this._onInputClick, this);
         L.DomEvent.on(
             input,
