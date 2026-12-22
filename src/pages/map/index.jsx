@@ -16,7 +16,6 @@ import "../../modules/leaflet-control-groupedlayer.js";
 import "../../modules/leaflet-control-raid-info.js";
 import "../../modules/leaflet-control-map-search.js";
 import "../../modules/leaflet-control-map-settings.js";
-import declutterMarkers from "../../modules/leaflet-declutter-markers.js";
 import "../../styles/mapSettings.css";
 
 import { setPlayerPosition } from "#src/features/settings/settingsSlice";
@@ -628,8 +627,6 @@ function Map() {
             updateSavedMapSettings();
         });
         //L.control.scale({position: 'bottomright'}).addTo(map);
-
-        declutterMarkers(map);
 
         mapRef.current = map;
 

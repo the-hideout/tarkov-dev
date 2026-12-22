@@ -525,11 +525,6 @@ img.popup-item {
     box-shadow: 0 0 3px #000;
 }
 
-/* markers that would cover another one with the same icon at this zoom */
-.leaflet-container .leaflet-marker-pane > .overlap-hidden {
-    display: none;
-}
-
 .control-item-image[src*="-portrait"] {
     width: 16px;
     height: 16px;
