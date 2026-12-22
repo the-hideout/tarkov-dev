@@ -525,8 +525,9 @@ img.popup-item {
     box-shadow: 0 0 3px #000;
 }
 
-.boss-portrait-marker.ai-pmc img {
-    border-color: #ff7a1a;
+/* markers that would cover another one with the same icon at this zoom */
+.leaflet-container .leaflet-marker-pane > .overlap-hidden {
+    display: none;
 }
 
 .control-item-image[src*="-portrait"] {
