@@ -4,7 +4,7 @@
 }
 
 #leaflet-map {
-    background-color: transparent;
+    background-color: var(--color-black);
 }
 
 /* Popup styles */

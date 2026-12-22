@@ -27,9 +27,10 @@ export function realTimeToTarkovTime(time, left) {
     // Which is 3 hours. What's also +3? Yep, Russia. UTC+3.
     // therefore, to convert real time to tarkov time,
     // tarkov time = (real time * 7 % 24 hr) + 3 hour
+    // After a recent update, it is now based off UTC
 
     const oneDay = hrs(24);
-    const russia = hrs(3);
+    const russia = hrs(0);
 
     const offset = russia + (left ? 0 : hrs(12));
     const tarkovTime = new Date((offset + time.getTime() * tarkovRatio) % oneDay);

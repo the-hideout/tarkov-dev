@@ -898,6 +898,8 @@ function Map() {
 
         let svgLayer = false;
         let svgLoaded = Promise.resolve();
+        let svgElement = false;
+        const svgBounds = mapData.svgBounds ? getBounds(mapData.svgBounds) : bounds;
         if (mapData.svgPath) {
             if (svgFromGit) {
                 mapData.svgPath = mapData.svgPath.replace(
@@ -906,8 +908,7 @@ function Map() {
                 );
             }
 
-            const svgBounds = mapData.svgBounds ? getBounds(mapData.svgBounds) : bounds;
-            const svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             svgElement.setAttribute("xmlns", "http://www.w3.org/2000/svg");
             svgLoaded = fetch(mapData.svgPath)
                 .then((response) => response.text())
@@ -985,12 +986,51 @@ function Map() {
                     layerControl.removeLayer(existingLayer);
                     if (map.hasLayer(existingLayer)) {
                         map.removeLayer(existingLayer);
-                        selectedLayer = existingLayer.options.name;
+                        if (existingLayer.options.layerType === "level") {
+                            selectedLayer = existingLayer.options.name;
+                        }
                     }
                 }
                 if (!mapData.layers) {
                     return;
                 }
+
+                // if the main map layer has a label, list it with the levels as a level that can't be un-selected
+                // the layer itself is an empty placeholder; it's "on" whenever no other level is shown
+                let baseLevelLayer;
+                if (mapData.layerLabel) {
+                    baseLevelLayer = L.layerGroup([], {
+                        type: "map-layer",
+                        layerType: "base-level",
+                        preventUncheck: true,
+                    });
+                    baseLevelLayer.on("add", () => {
+                        layerControl.updateBadge(tMaps(mapData.layerLabel));
+                    });
+                    layerControl.addOverlay(baseLevelLayer, tMaps(mapData.layerLabel), {
+                        groupName: tMaps("Levels"),
+                    });
+                }
+                const showBaseLevel = () => {
+                    if (!baseLevelLayer || map.hasLayer(baseLevelLayer) || !map.hasLayer(baseLayer)) {
+                        return;
+                    }
+                    if (!layerControl._getLayer(L.Util.stamp(baseLevelLayer))) {
+                        // a different map or map style has replaced this one
+                        return;
+                    }
+                    const levelShown = Object.values(map._layers).some((l) => l.options?.layerType === "level");
+                    if (levelShown) {
+                        return;
+                    }
+                    baseLevelLayer.addTo(map);
+                    if (layerControl._handlingClick) {
+                        // the control skips redrawing while it handles a click, so redraw once the click is done
+                        // to show the base level as selected
+                        setTimeout(() => layerControl._update(), 0);
+                    }
+                };
+
                 for (const layer of mapData.layers) {
                     let heightLayer;
 
@@ -1012,7 +1052,43 @@ function Map() {
                     if (!layer.svgLayer && !layer.tilePath) {
                         continue;
                     }
-                    if (usedStyle === "svg") {
+                    if (usedStyle === "svg" && !svgParent) {
+                        if (!svgElement) {
+                            continue;
+                        }
+                        // base layer is a tile layer, so we need an actual svg overlay
+                        // containing only this level's layer group(s) from the map svg
+                        const levelSvgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                        levelSvgElement.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+                        svgLoaded
+                            .then(() => {
+                                const innerSvg = svgElement.children[0]?.cloneNode(true);
+                                if (!innerSvg) {
+                                    return;
+                                }
+                                for (const child of [...innerSvg.children]) {
+                                    const keep =
+                                        child.nodeName === "defs" ||
+                                        child.nodeName === "style" ||
+                                        (child.nodeName === "g" &&
+                                            !!child.id &&
+                                            (child.id === layer.svgLayer ||
+                                                child.dataset?.["keepWithGroup"] === layer.svgLayer));
+                                    if (!keep) {
+                                        child.remove();
+                                        continue;
+                                    }
+                                    child.classList?.remove("hidden-layer", "base-layer");
+                                }
+                                levelSvgElement.appendChild(innerSvg);
+                                levelSvgElement.setAttribute("viewBox", innerSvg.getAttribute("viewBox"));
+                            })
+                            .catch(() => {});
+                        heightLayer = L.svgOverlay(levelSvgElement, svgBounds, {
+                            ...layerOptions,
+                            className: "level-layer",
+                        });
+                    } else if (usedStyle === "svg") {
                         // create dummy layer for leaflet to remove
                         // actual layer display changes are handled in the layer add and remove events
                         const svgElement = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1060,6 +1136,9 @@ function Map() {
                             });
                         }
                         map.layerControl.updateBadge(tMaps(layer.name));
+                        if (baseLevelLayer && map.hasLayer(baseLevelLayer)) {
+                            baseLevelLayer.removeFrom(map);
+                        }
                     });
                     heightLayer.on("remove", () => {
                         /*const heightLayer = Object.values(map._layers).findLast((l) => l.options?.extents);
@@ -1069,11 +1148,16 @@ function Map() {
                         for (const marker of Object.values(map._layers)) {
                             checkMarkerForActiveLayers(marker);
                         }
-                        const layers = Object.values(map._layers).filter((l) => l.options.type === "map-layer");
+                        const layers = Object.values(map._layers).filter(
+                            (l) => l.options.type === "map-layer" && l.options.layerType !== "base-level",
+                        );
                         if (layers.length !== 1) {
                             return;
                         }
-                        map.layerControl.updateBadge();
+                        // selecting the base level adds it before removing the previous level, so keep its badge
+                        map.layerControl.updateBadge(
+                            map.hasLayer(baseLevelLayer) ? tMaps(mapData.layerLabel) : undefined,
+                        );
                         if (baseLayer._image) {
                             baseLayer._image.classList.remove("off-level");
                         } else if (baseLayer._container) {
@@ -1089,6 +1173,7 @@ function Map() {
                                 break;
                             }
                         }
+                        showBaseLevel();
                     });
 
                     const activateLayer = selectedLayer === layer.name || (!selectedLayer && layer.show);
@@ -1098,6 +1183,7 @@ function Map() {
 
                     layerControl.addOverlay(heightLayer, tMaps(layer.name), { groupName: tMaps("Levels") });
                 }
+                showBaseLevel();
             });
         }
 
