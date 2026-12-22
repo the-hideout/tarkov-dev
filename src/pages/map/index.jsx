@@ -1531,7 +1531,7 @@ function Map() {
                 if (key === "boss") {
                     const bossParent = {
                         parentKey: "spawn_boss",
-                        parentName: bossEntries.length > 1 ? tMaps("Bosses") : tMaps("Boss"),
+                        parentName: bossEntries.length > 1 ? t("Bosses") : tMaps("Boss"),
                         parentImage: `${process.env.PUBLIC_URL}/maps/interactive/spawn_boss.png`,
                         parentCollapsed: Boolean(mapSettingsRef.current.collapsedGroups?.includes("spawn_boss")),
                     };
