@@ -761,5 +761,11 @@
   "Season end": "Season end",
   "Starts in": "Starts in",
   "Time remaining": "Time remaining",
-  "This season has ended": "This season has ended"
+  "This season has ended": "This season has ended",
+  "Clear": "Clear",
+  "Drawbacks": "Drawbacks",
+  "Bonuses": "Bonuses",
+  "Earn modifier points": "Earn modifier points",
+  "Spend modifier points": "Spend modifier points",
+  "Incompatible with {{perks}}": "Incompatible with {{perks}}"
 }

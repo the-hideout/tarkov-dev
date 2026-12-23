@@ -1,13 +1,7 @@
-.season-perks-selector .MuiButtonBase-root {
-    max-width: 300px;
-}
+/* Global modifiers */
 
 .perk-image {
     max-height: 75px;
-}
-
-.Mui-disabled .perk-image {
-    opacity: 0.5;
 }
 
 .perk-title {
@@ -18,6 +12,7 @@
 .perk-description {
     text-align: left;
     font-size: 0.9em;
+    white-space: pre-line;
 }
 
 .season-perks-common {
@@ -35,7 +30,254 @@
     border: #000 1px solid;
 }
 
-.points-total {
-    padding-left: 1em;
+/* Personal modifiers: header */
+
+.personal-perks-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+    padding: 0 20px 0 0;
+    background: rgb(from var(--color-black) r g b / 0.3);
+    border-bottom: 1px solid rgb(from var(--color-white) r g b / 0.1);
+}
+
+.information-section .personal-perks-header h2 {
+    background: none;
+    border-bottom: none;
+}
+
+.personal-perks-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    padding-bottom: 4px;
+}
+
+.points-balance {
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgb(from var(--color-white) r g b / 0.15);
+    background: rgb(from var(--color-black) r g b / 0.3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.points-balance strong {
+    margin-left: 4px;
+}
+
+.points-balance.positive {
+    border-color: var(--color-green-light);
+    color: var(--color-green-light);
+}
+
+.points-balance.negative {
+    border-color: var(--color-red);
+    color: #ff8a8a;
+}
+
+.perks-clear-button {
+    font: inherit;
+    color: var(--color-gold-one);
+    background: none;
+    border: 1px solid rgb(from var(--color-white) r g b / 0.15);
+    border-radius: 4px;
+    height: auto;
+    padding: 4px 12px;
+    cursor: pointer;
+}
+
+.perks-clear-button:hover:not(:disabled),
+.perks-clear-button:focus-visible {
+    border-color: var(--color-gold-two);
+    color: var(--color-white);
+}
+
+.perks-clear-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* Personal modifiers: groups */
+
+.personal-perks-content {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 20px;
+}
+
+.perk-group h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 12px 0;
+    padding-bottom: 6px;
+    font-size: 1.2rem;
+    border-bottom: 2px solid var(--perk-accent);
+}
+
+.perk-group-hint {
+    font-size: 0.85rem;
+    font-weight: normal;
+    opacity: 0.7;
+}
+
+.perk-group.drawbacks {
+    --perk-accent: var(--color-red-light);
+}
+
+.perk-group.bonuses {
+    --perk-accent: var(--color-green-light);
+}
+
+.perk-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.perk-grid > li {
+    display: flex;
+}
+
+/* Personal modifiers: cards */
+
+.perk-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    height: auto; /* override the global fixed button height */
+    padding: 10px 12px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: linear-gradient(to right, #2c2c2c 0px, #1b1b1b 40%);
+    border: 1px solid rgb(from var(--color-white) r g b / 0.08);
+    border-left: 3px solid var(--perk-accent);
+    border-radius: 0 10px 0 10px;
+    transition:
+        border-color 0.15s,
+        background-color 0.15s,
+        opacity 0.15s;
+}
+
+.perk-card:hover:not(:disabled) {
+    border-color: rgb(from var(--color-white) r g b / 0.25);
+    border-left-color: var(--perk-accent);
+}
+
+.perk-card:focus-visible {
+    outline: 2px solid var(--color-gold-two);
+    outline-offset: 2px;
+}
+
+.perk-card.selected {
+    background: linear-gradient(to right, rgb(from var(--perk-accent) r g b / 0.35) 0px, #1b1b1b 70%);
+    border-color: var(--perk-accent);
+}
+
+.perk-card:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.perk-card-image {
+    flex: 0 0 auto;
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+}
+
+.perk-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.perk-card-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.perk-card.selected .perk-card-header {
+    padding-right: 20px; /* room for the check mark */
+}
+
+.perk-card-title {
     font-weight: bold;
+    color: var(--color-gold-one);
+    overflow-wrap: anywhere;
+}
+
+.perk-card-points {
+    flex: 0 0 auto;
+    min-width: 2.5em;
+    padding: 0 6px;
+    border-radius: 4px;
+    text-align: center;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-white);
+    background: rgb(from var(--perk-accent) r g b / 0.4);
+}
+
+.perk-card-description {
+    font-size: 0.9em;
+    line-height: 1.35;
+    white-space: pre-line;
+    opacity: 0.9;
+}
+
+.perk-card-conflict {
+    display: block;
+    margin-top: 4px;
+    font-style: italic;
+    white-space: normal;
+}
+
+.perk-card-check {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    color: var(--perk-accent);
+}
+
+@media screen and (width <= 480px) {
+    .personal-perks-header {
+        padding: 0 12px 12px 0;
+    }
+
+    .personal-perks-summary {
+        margin-left: 20px;
+    }
+
+    .personal-perks-content {
+        padding: 12px;
+    }
+
+    .perk-card-image {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .perk-card {
+        transition: none;
+    }
 }
