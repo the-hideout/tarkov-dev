@@ -1,4 +1,6 @@
+import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import ImageViewer from "react-simple-image-viewer";
 import Countdown from "react-countdown";
 import { CircularProgress } from "@mui/material";
 
@@ -13,6 +15,18 @@ const Season = () => {
     const { t } = useTranslation();
 
     const { status, data: seasonData } = useSeasonData();
+
+    const [isViewerOpen, setIsViewerOpen] = useState(false);
+    const openImageViewer = useCallback(() => {
+        setIsViewerOpen(true);
+    }, []);
+    const closeImageViewer = () => {
+        setIsViewerOpen(false);
+    };
+    const backgroundStyle = {
+        backgroundColor: "rgba(0,0,0,.9)",
+        zIndex: 20,
+    };
 
     if (status === "loading" || (!seasonData && status === "idle")) {
         return <CircularProgress aria-label="Loading…" />;
@@ -35,6 +49,15 @@ const Season = () => {
                 <div className={"entity-page-wrapper"} key="season-page-display-wrapper">
                     <div className="entity-information-wrapper">
                         <div className="entity-top-content">
+                            {seasonData.imageLink && (
+                                <img
+                                    alt={seasonData.name}
+                                    className={"entity-information-icon"}
+                                    loading="lazy"
+                                    src={seasonData.imageLink}
+                                    onClick={openImageViewer}
+                                />
+                            )}
                             <div className="title-bar">
                                 <span className="type">{t("Season")}</span>
                                 <h1>{seasonData.name}</h1>
@@ -60,7 +83,26 @@ const Season = () => {
                                 </h3>
                             </div>
                         </div>
+                        {seasonData.imageLink && (
+                            <div className="entity-icon-cont">
+                                <div
+                                    className="entity-icon-and-link-wrapper"
+                                    onClick={openImageViewer}
+                                    style={{ backgroundImage: `url(${seasonData.imageLink})` }}
+                                />
+                            </div>
+                        )}
                     </div>
+                    {isViewerOpen && seasonData.imageLink && (
+                        <ImageViewer
+                            src={[seasonData.imageLink]}
+                            currentIndex={0}
+                            backgroundStyle={backgroundStyle}
+                            disableScroll={true}
+                            closeOnClickOutside={true}
+                            onClose={closeImageViewer}
+                        />
+                    )}
                     <div className="center-title">
                         <SeasonPerks />
                     </div>
