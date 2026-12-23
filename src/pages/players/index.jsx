@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { useSelector } from "react-redux";
 import { Link, useSearchParams } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
@@ -9,7 +9,6 @@ import { mdiAccountSearch } from "@mdi/js";
 
 import LoadingSmall from "../../components/loading-small/index.jsx";
 
-import useKeyPress from "../../hooks/useKeyPress.jsx";
 import useTurnstileToken from "../../hooks/useTurnstileToken.jsx";
 
 import SEO from "../../components/SEO.jsx";
@@ -26,20 +25,18 @@ function Players() {
 
     const { t } = useTranslation();
 
-    const enterPress = useKeyPress("Enter");
-
     const gameModeSetting = useSelector((state) => state.settings.gameMode);
     const defaultGameMode = useMemo(() => {
         return searchParams.get("gameMode") ?? gameModeSetting;
     }, [searchParams, gameModeSetting]);
     const [gameMode, setGameMode] = useState(defaultGameMode);
     const lastSearchRef = useRef({ name: "", gameMode });
+    const latestSearchIdRef = useRef(0);
 
     const [nameFilter, setNameFilter] = useState("");
-    const [nameResults, setNameResults] = useState([]);
+    const [nameSearchResult, setNameSearchResult] = useState(null);
     const [nameResultsError, setNameResultsError] = useState(false);
 
-    const [searched, setSearched] = useState(false);
     const [searching, setSearching] = useState(false);
 
     const searchTextValid = useMemo(() => {
@@ -56,63 +53,67 @@ function Players() {
         if (!searchTextValid) {
             return;
         }
+        const searchId = ++latestSearchIdRef.current;
         if (lastSearchRef.current.name === nameFilter && lastSearchRef.current.gameMode === gameMode) {
-            // already searched this game mode for this name
+            // A cache hit also supersedes any pending search.
+            setSearching(false);
             return;
         }
         try {
             setSearching(true);
             setNameResultsError(false);
-            setNameResults(
-                (await playerStats.searchPlayers(nameFilter, gameMode, await getToken())).sort((a, b) =>
-                    a.name.localeCompare(b.name),
-                ),
-            );
-            setSearched(true);
+            const token = await getToken();
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
+            const players = await playerStats.searchPlayers(nameFilter, gameMode, token);
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
+            setNameSearchResult({ players: players.sort((a, b) => a.name.localeCompare(b.name)), gameMode });
             lastSearchRef.current.name = nameFilter;
             lastSearchRef.current.gameMode = gameMode;
         } catch (error) {
-            setSearched(false);
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
             lastSearchRef.current.name = "";
-            setNameResults([]);
+            setNameSearchResult(null);
             setNameResultsError(error.message);
         } finally {
-            setSearching(false);
+            if (searchId === latestSearchIdRef.current) {
+                setSearching(false);
+            }
         }
-    }, [nameFilter, searchTextValid, setNameResults, setNameResultsError, getToken, gameMode]);
+    }, [nameFilter, searchTextValid, getToken, gameMode]);
 
     const searchResults = useMemo(() => {
-        if (!searched) {
+        if (!nameSearchResult || nameSearchResult.gameMode !== gameMode) {
             return "";
         }
-        if (nameResults.length < 1) {
+        const { players } = nameSearchResult;
+        if (players.length < 1) {
             return <p>{t("No players with this name")}</p>;
         }
         let morePlayers = "";
-        if (nameResults.length >= 5) {
+        if (players.length >= 5) {
             morePlayers = <p>{t("Refine your search to get better results")}</p>;
         }
         return (
             <div>
                 {morePlayers}
                 <ul className="name-results-list">
-                    {nameResults.map((result) => {
+                    {players.map((result) => {
                         return (
                             <li key={`account-${result.aid}`}>
-                                <Link to={`/players/${gameMode}/${result.aid}`}>{result.name}</Link>
+                                <Link to={`/players/${nameSearchResult.gameMode}/${result.aid}`}>{result.name}</Link>
                             </li>
                         );
                     })}
                 </ul>
             </div>
         );
-    }, [searched, nameResults, t, gameMode]);
-
-    useEffect(() => {
-        if (enterPress) {
-            searchForName();
-        }
-    }, [enterPress, searchForName]);
+    }, [nameSearchResult, t, gameMode]);
 
     const gameModesWithArena = [...gameModes, "arena"];
 
@@ -158,7 +159,13 @@ function Players() {
                     }}
                 />
             </label>
-            <div className="search-controls">
+            <form
+                className="search-controls"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void searchForName();
+                }}
+            >
                 <InputFilter
                     label={t("Player Name")}
                     defaultValue={nameFilter}
@@ -170,10 +177,10 @@ function Players() {
                     }}
                     className="player-name-search"
                 />
-                <button className="search-button" onClick={searchForName} disabled={!searchTextValid}>
+                <button className="search-button" type="submit" disabled={!searchTextValid}>
                     {searching ? <LoadingSmall /> : t("Search")}
                 </button>
-            </div>
+            </form>
             {!!nameResultsError && (
                 <div>
                     <p className="error">{nameResultsError}</p>
