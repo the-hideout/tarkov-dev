@@ -103,3 +103,33 @@ it("selects PvP with Enter without submitting another search", async () => {
     expect(playerStats.searchPlayers.mock.calls.map((call) => call[1])).toEqual(["arena"]);
     expect(screen.queryByRole("link", { name: "ArenaFixture" })).not.toBeInTheDocument();
 });
+
+it("keeps cached results when another search finishes after a cached search is resubmitted", async () => {
+    const bravo = Promise.withResolvers();
+    playerStats.searchPlayers
+        .mockResolvedValueOnce([{ aid: 1001, name: "AlphaFixture" }])
+        .mockReturnValueOnce(bravo.promise);
+
+    const searchButton = renderArenaSearch();
+    const input = screen.getByPlaceholderText(/between 3 and 15 characters/i);
+    const submit = (value) => {
+        fireEvent.change(input, { target: { value } });
+        fireEvent.click(searchButton);
+    };
+
+    submit("Alpha");
+    expect(await screen.findByRole("link", { name: "AlphaFixture" })).toHaveAttribute("href", "/players/arena/1001");
+    submit("Bravo");
+    await waitFor(() => expect(playerStats.searchPlayers).toHaveBeenCalledTimes(2));
+    submit("Alpha");
+    const loadingClearedOnCacheHit = screen.queryByRole("button", { name: /^search$/i }) === searchButton;
+
+    await act(async () => {
+        bravo.resolve([{ aid: 1002, name: "BravoFixture" }]);
+    });
+
+    expect(screen.getByRole("link", { name: "AlphaFixture" })).toHaveAttribute("href", "/players/arena/1001");
+    expect(screen.queryByRole("link", { name: "BravoFixture" })).not.toBeInTheDocument();
+    expect(loadingClearedOnCacheHit).toBe(true);
+    expect(playerStats.searchPlayers.mock.calls.map(([name]) => name)).toEqual(["Alpha", "Bravo"]);
+});

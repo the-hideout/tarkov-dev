@@ -53,11 +53,12 @@ function Players() {
         if (!searchTextValid) {
             return;
         }
+        const searchId = ++latestSearchIdRef.current;
         if (lastSearchRef.current.name === nameFilter && lastSearchRef.current.gameMode === gameMode) {
-            // already searched this game mode for this name
+            // A cache hit also supersedes any pending search.
+            setSearching(false);
             return;
         }
-        const searchId = ++latestSearchIdRef.current;
         try {
             setSearching(true);
             setNameResultsError(false);
