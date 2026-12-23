@@ -8,11 +8,20 @@ import SEO from "../../components/SEO.jsx";
 import SeasonPerks from "../../components/season-perks/index.jsx";
 
 import useSeasonData from "../../features/season/index.js";
+import { getDisplayLocale, formatDateTime, formatDuration } from "../../modules/format-date-time.js";
 
-import i18n from "../../i18n.js";
+import "./index.css";
+
+const parseDate = (value) => {
+    if (value === undefined || value === null || value === "") {
+        return null;
+    }
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+};
 
 const Season = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
 
     const { status, data: seasonData } = useSeasonData();
 
@@ -26,6 +35,24 @@ const Season = () => {
     const backgroundStyle = {
         backgroundColor: "rgba(0,0,0,.9)",
         zIndex: 20,
+    };
+
+    const locale = getDisplayLocale(i18n.language);
+    const startDate = parseDate(seasonData?.start);
+    const endDate = parseDate(seasonData?.end);
+    // Refreshed when a countdown finishes so "starts in" can switch to "time remaining"
+    const [now, setNow] = useState(() => Date.now());
+    const notStarted = startDate && startDate.getTime() > now;
+    const countdownTarget = notStarted ? startDate : endDate;
+
+    const renderCountdown = ({ days, hours, minutes, seconds, completed }) => {
+        if (completed && !notStarted) {
+            return <dd className="season-ended">{t("This season has ended")}</dd>;
+        }
+        return [
+            <dt key="label">{notStarted ? t("Starts in") : t("Time remaining")}</dt>,
+            <dd key="value">{formatDuration({ days, hours, minutes, seconds }, locale)}</dd>,
+        ];
     };
 
     if (status === "loading" || (!seasonData && status === "idle")) {
@@ -70,17 +97,38 @@ const Season = () => {
                                 )}
                             </div>
                             <div className="main-content">
-                                <h3>
-                                    {new Date(seasonData.start).toLocaleString()} -{" "}
-                                    {new Date(seasonData.end).toLocaleString()}
-                                </h3>
-                                <h3>
-                                    {t("Time Remaining:")}{" "}
-                                    <Countdown
-                                        date={new Date(seasonData?.end ?? undefined).getTime()}
-                                        locale={i18n.language}
-                                    />
-                                </h3>
+                                <dl className="season-schedule">
+                                    {startDate && (
+                                        <div>
+                                            <dt>{t("Season start")}</dt>
+                                            <dd>
+                                                <time dateTime={startDate.toISOString()}>
+                                                    {formatDateTime(startDate, locale)}
+                                                </time>
+                                            </dd>
+                                        </div>
+                                    )}
+                                    {endDate && (
+                                        <div>
+                                            <dt>{t("Season end")}</dt>
+                                            <dd>
+                                                <time dateTime={endDate.toISOString()}>
+                                                    {formatDateTime(endDate, locale)}
+                                                </time>
+                                            </dd>
+                                        </div>
+                                    )}
+                                    {countdownTarget && (
+                                        <div className="season-countdown">
+                                            <Countdown
+                                                key={countdownTarget.getTime()}
+                                                date={countdownTarget}
+                                                renderer={renderCountdown}
+                                                onComplete={() => setNow(Date.now())}
+                                            />
+                                        </div>
+                                    )}
+                                </dl>
                             </div>
                         </div>
                         {seasonData.imageLink && (

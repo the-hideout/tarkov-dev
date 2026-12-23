@@ -757,5 +757,10 @@
   "Time Remaining:": "Time Remaining:",
   "Global Modifiers": "Global Modifiers",
   "Personal Modifiers": "Personal Modifiers",
-  "Point Balance:": "Point Balance:"
+  "Point Balance:": "Point Balance:",
+  "Season start": "Season start",
+  "Season end": "Season end",
+  "Starts in": "Starts in",
+  "Time remaining": "Time remaining",
+  "This season has ended": "This season has ended"
 }
