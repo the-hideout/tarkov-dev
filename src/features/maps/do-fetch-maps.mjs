@@ -15,6 +15,7 @@ class MapsQuery extends APIQuery {
                 spawn.id = spawn.mob;
                 spawn.name = mapsData.mobs[spawn.mob].name;
                 spawn.normalizedName = mapsData.mobs[spawn.mob].normalizedName;
+                spawn.imagePortraitLink = mapsData.mobs[spawn.mob].imagePortraitLink;
                 spawn.escorts = spawn.escorts.map((escort) => {
                     escort.id = escort.mob;
                     escort.name = mapsData.mobs[escort.mob].name;

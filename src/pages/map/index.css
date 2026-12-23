@@ -101,6 +101,26 @@
     text-indent: 15px;
 }
 
+.leaflet-control-layers-group .leaflet-control-layers-children label:not(.leaflet-control-layers-group-label) {
+    text-indent: 30px;
+}
+
+.leaflet-control-layers-parent.collapsed .leaflet-control-layers-children,
+.leaflet-control-layers-parent.collapsed .leaflet-control-layers-parent-collapse,
+.leaflet-control-layers-parent:not(.collapsed) .leaflet-control-layers-parent-expand {
+    display: none;
+}
+
+.leaflet-control-layers-parent-label {
+    cursor: pointer;
+}
+
+/* the label's text-indent is inherited and would push the sign under the layer image */
+.leaflet-control-layers-parent-collapse,
+.leaflet-control-layers-parent-expand {
+    text-indent: 0;
+}
+
 .leaflet-control-layers-group.group-collapsable.collapsed .leaflet-control-layers-group-collapse,
 .leaflet-control-layers-group.group-collapsable:not(.collapsed) .leaflet-control-layers-group-expand,
 .leaflet-control-layers-group.group-collapsable.collapsed label:not(.leaflet-control-layers-group-label) {
@@ -491,4 +511,23 @@ img.popup-item {
 
 .leaflet-pane.leaflet-overlay-pane svg.auto-show .overlay-layer.hidden-layer {
     display: block;
+}
+
+/* boss spawn markers with the boss's portrait in a circle */
+.boss-portrait-marker img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 2px solid #d94a4a;
+    box-sizing: border-box;
+    object-fit: cover;
+    background-color: #1b1b1b;
+    box-shadow: 0 0 3px #000;
+}
+
+.control-item-image[src*="-portrait"] {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    object-fit: cover;
 }
