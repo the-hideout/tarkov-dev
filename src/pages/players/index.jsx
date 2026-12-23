@@ -36,10 +36,9 @@ function Players() {
     const lastSearchRef = useRef({ name: "", gameMode });
 
     const [nameFilter, setNameFilter] = useState("");
-    const [nameResults, setNameResults] = useState([]);
+    const [nameSearchResult, setNameSearchResult] = useState(null);
     const [nameResultsError, setNameResultsError] = useState(false);
 
-    const [searched, setSearched] = useState(false);
     const [searching, setSearching] = useState(false);
 
     const searchTextValid = useMemo(() => {
@@ -63,50 +62,46 @@ function Players() {
         try {
             setSearching(true);
             setNameResultsError(false);
-            setNameResults(
-                (await playerStats.searchPlayers(nameFilter, gameMode, await getToken())).sort((a, b) =>
-                    a.name.localeCompare(b.name),
-                ),
-            );
-            setSearched(true);
+            const players = await playerStats.searchPlayers(nameFilter, gameMode, await getToken());
+            setNameSearchResult({ players: players.sort((a, b) => a.name.localeCompare(b.name)), gameMode });
             lastSearchRef.current.name = nameFilter;
             lastSearchRef.current.gameMode = gameMode;
         } catch (error) {
-            setSearched(false);
             lastSearchRef.current.name = "";
-            setNameResults([]);
+            setNameSearchResult(null);
             setNameResultsError(error.message);
         } finally {
             setSearching(false);
         }
-    }, [nameFilter, searchTextValid, setNameResults, setNameResultsError, getToken, gameMode]);
+    }, [nameFilter, searchTextValid, getToken, gameMode]);
 
     const searchResults = useMemo(() => {
-        if (!searched) {
+        if (!nameSearchResult || nameSearchResult.gameMode !== gameMode) {
             return "";
         }
-        if (nameResults.length < 1) {
+        const { players } = nameSearchResult;
+        if (players.length < 1) {
             return <p>{t("No players with this name")}</p>;
         }
         let morePlayers = "";
-        if (nameResults.length >= 5) {
+        if (players.length >= 5) {
             morePlayers = <p>{t("Refine your search to get better results")}</p>;
         }
         return (
             <div>
                 {morePlayers}
                 <ul className="name-results-list">
-                    {nameResults.map((result) => {
+                    {players.map((result) => {
                         return (
                             <li key={`account-${result.aid}`}>
-                                <Link to={`/players/${gameMode}/${result.aid}`}>{result.name}</Link>
+                                <Link to={`/players/${nameSearchResult.gameMode}/${result.aid}`}>{result.name}</Link>
                             </li>
                         );
                     })}
                 </ul>
             </div>
         );
-    }, [searched, nameResults, t, gameMode]);
+    }, [nameSearchResult, t, gameMode]);
 
     useEffect(() => {
         if (enterPress) {
