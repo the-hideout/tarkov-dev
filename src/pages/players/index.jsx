@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { useSelector } from "react-redux";
 import { Link, useSearchParams } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
@@ -9,7 +9,6 @@ import { mdiAccountSearch } from "@mdi/js";
 
 import LoadingSmall from "../../components/loading-small/index.jsx";
 
-import useKeyPress from "../../hooks/useKeyPress.jsx";
 import useTurnstileToken from "../../hooks/useTurnstileToken.jsx";
 
 import SEO from "../../components/SEO.jsx";
@@ -26,14 +25,13 @@ function Players() {
 
     const { t } = useTranslation();
 
-    const enterPress = useKeyPress("Enter");
-
     const gameModeSetting = useSelector((state) => state.settings.gameMode);
     const defaultGameMode = useMemo(() => {
         return searchParams.get("gameMode") ?? gameModeSetting;
     }, [searchParams, gameModeSetting]);
     const [gameMode, setGameMode] = useState(defaultGameMode);
     const lastSearchRef = useRef({ name: "", gameMode });
+    const latestSearchIdRef = useRef(0);
 
     const [nameFilter, setNameFilter] = useState("");
     const [nameSearchResult, setNameSearchResult] = useState(null);
@@ -59,19 +57,32 @@ function Players() {
             // already searched this game mode for this name
             return;
         }
+        const searchId = ++latestSearchIdRef.current;
         try {
             setSearching(true);
             setNameResultsError(false);
-            const players = await playerStats.searchPlayers(nameFilter, gameMode, await getToken());
+            const token = await getToken();
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
+            const players = await playerStats.searchPlayers(nameFilter, gameMode, token);
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
             setNameSearchResult({ players: players.sort((a, b) => a.name.localeCompare(b.name)), gameMode });
             lastSearchRef.current.name = nameFilter;
             lastSearchRef.current.gameMode = gameMode;
         } catch (error) {
+            if (searchId !== latestSearchIdRef.current) {
+                return;
+            }
             lastSearchRef.current.name = "";
             setNameSearchResult(null);
             setNameResultsError(error.message);
         } finally {
-            setSearching(false);
+            if (searchId === latestSearchIdRef.current) {
+                setSearching(false);
+            }
         }
     }, [nameFilter, searchTextValid, getToken, gameMode]);
 
@@ -102,12 +113,6 @@ function Players() {
             </div>
         );
     }, [nameSearchResult, t, gameMode]);
-
-    useEffect(() => {
-        if (enterPress) {
-            searchForName();
-        }
-    }, [enterPress, searchForName]);
 
     const gameModesWithArena = [...gameModes, "arena"];
 
@@ -153,7 +158,13 @@ function Players() {
                     }}
                 />
             </label>
-            <div className="search-controls">
+            <form
+                className="search-controls"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void searchForName();
+                }}
+            >
                 <InputFilter
                     label={t("Player Name")}
                     defaultValue={nameFilter}
@@ -165,10 +176,10 @@ function Players() {
                     }}
                     className="player-name-search"
                 />
-                <button className="search-button" onClick={searchForName} disabled={!searchTextValid}>
+                <button className="search-button" type="submit" disabled={!searchTextValid}>
                     {searching ? <LoadingSmall /> : t("Search")}
                 </button>
-            </div>
+            </form>
             {!!nameResultsError && (
                 <div>
                     <p className="error">{nameResultsError}</p>

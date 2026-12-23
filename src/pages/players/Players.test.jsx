@@ -1,5 +1,5 @@
 import { afterEach, expect, it, rstest } from "@rstest/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
@@ -27,7 +27,7 @@ afterEach(() => {
     rstest.clearAllMocks();
 });
 
-async function submitArenaSearch() {
+function renderArenaSearch() {
     const store = configureStore({ reducer: { settings: (state = { gameMode: "arena" }) => state } });
     render(
         <Provider store={store}>
@@ -37,7 +37,11 @@ async function submitArenaSearch() {
         </Provider>,
     );
     fireEvent.change(screen.getByPlaceholderText(/between 3 and 15 characters/i), { target: { value: "fixture" } });
-    fireEvent.click(screen.getByRole("button", { name: /search/i }));
+    return screen.getByRole("button", { name: /search/i });
+}
+
+async function submitArenaSearch() {
+    fireEvent.click(renderArenaSearch());
     expect(await screen.findByRole("link", { name: "ArenaFixture" })).toHaveAttribute("href", "/players/arena/1001");
 }
 
@@ -62,4 +66,40 @@ it("uses the new mode when a new search is actually submitted", async () => {
         "/players/regular/2001",
     );
     expect(playerStats.searchPlayers.mock.calls.map((call) => call[1])).toEqual(["arena", "regular"]);
+});
+
+it("keeps the newer PvP results when the Arena response arrives last", async () => {
+    const arena = Promise.withResolvers();
+    playerStats.searchPlayers.mockReturnValueOnce(arena.promise);
+
+    const searchButton = renderArenaSearch();
+    fireEvent.click(searchButton);
+    await waitFor(() => expect(playerStats.searchPlayers).toHaveBeenCalledTimes(1));
+    switchToRegular();
+    fireEvent.click(searchButton);
+    expect(await screen.findByRole("link", { name: "RegularFixture" })).toHaveAttribute(
+        "href",
+        "/players/regular/2001",
+    );
+
+    await act(async () => {
+        arena.resolve([{ aid: 1001, name: "ArenaFixture" }]);
+    });
+    expect(screen.getByRole("link", { name: "RegularFixture" })).toHaveAttribute("href", "/players/regular/2001");
+    expect(screen.queryByRole("link", { name: "ArenaFixture" })).not.toBeInTheDocument();
+});
+
+it("selects PvP with Enter without submitting another search", async () => {
+    await submitArenaSearch();
+    const modeSelector = screen.getByRole("combobox");
+    fireEvent.keyDown(modeSelector, { key: "ArrowDown" });
+    fireEvent.keyDown(modeSelector, { key: "Home" });
+    await act(async () => {
+        fireEvent.keyDown(modeSelector, { key: "Enter" });
+    });
+    fireEvent.keyUp(modeSelector, { key: "Enter" });
+
+    expect(screen.getByText(/^(PvP|game_mode_regular)$/i)).toBeInTheDocument();
+    expect(playerStats.searchPlayers.mock.calls.map((call) => call[1])).toEqual(["arena"]);
+    expect(screen.queryByRole("link", { name: "ArenaFixture" })).not.toBeInTheDocument();
 });
