@@ -1153,7 +1153,7 @@ function Map() {
                         }
                         // selecting the base level adds it before removing the previous level, so keep its badge
                         map.layerControl.updateBadge(
-                            map.hasLayer(baseLevelLayer) ? tMaps(mapData.layerLabel) : undefined,
+                            baseLevelLayer && map.hasLayer(baseLevelLayer) ? tMaps(mapData.layerLabel) : undefined,
                         );
                         if (baseLayer._image) {
                             baseLayer._image.classList.remove("off-level");
