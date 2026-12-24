@@ -754,8 +754,18 @@
   "This website": "This website",
   "Content": "Content",
   "season-description": "Get the latest information on the current season in Escape from Tarkov.",
-  "Time Remaining:": "Time Remaining:",
   "Global Modifiers": "Global Modifiers",
   "Personal Modifiers": "Personal Modifiers",
-  "Point Balance:": "Point Balance:"
+  "Point Balance:": "Point Balance:",
+  "Season start": "Season start",
+  "Season end": "Season end",
+  "Starts in": "Starts in",
+  "Time remaining": "Time remaining",
+  "This season has ended": "This season has ended",
+  "Clear": "Clear",
+  "Drawbacks": "Drawbacks",
+  "Bonuses": "Bonuses",
+  "Earn modifier points": "Earn modifier points",
+  "Spend modifier points": "Spend modifier points",
+  "Incompatible with {{perks}}": "Incompatible with {{perks}}"
 }

@@ -1,0 +1,39 @@
+.season-schedule {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    margin: 0 0 20px 0;
+}
+
+.season-schedule > div {
+    display: contents;
+}
+
+.season-schedule dt {
+    opacity: 0.7;
+    font-weight: normal;
+}
+
+.season-schedule dd {
+    margin: 0;
+    font-weight: bold;
+}
+
+.season-schedule .season-ended {
+    grid-column: 1 / -1;
+}
+
+.season-schedule .season-countdown dd {
+    font-variant-numeric: tabular-nums;
+}
+
+@media screen and (width <= 480px) {
+    .season-schedule {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .season-schedule dd {
+        margin-bottom: 8px;
+    }
+}
