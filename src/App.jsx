@@ -23,6 +23,7 @@ import RemoteWebSocket from "./modules/remote-websocket.mjs";
 import WindowFocusHandler from "./modules/window-focus-handler.mjs";
 
 import Loading from "./components/loading/index.jsx";
+import { isChunkLoadError, reloadForChunkLoadError } from "./modules/chunk-load-error.mjs";
 
 import supportedLanguages from "./data/supported-languages.json";
 
@@ -98,8 +99,14 @@ let socket = false;
 let socketMonitorInterval = false;
 
 function Fallback({ error, resetErrorBoundary }) {
+    const chunkLoadError = isChunkLoadError(error);
+    // Auto-reload once for stale-build chunk errors; show the error if that was already tried
+    const [reloading] = React.useState(() => chunkLoadError && reloadForChunkLoadError());
+    if (reloading) {
+        return <Loading />;
+    }
     let loadingChunkErrorMessage = "";
-    if (error.message.toLowerCase().includes("loading") && error.message.toLowerCase().includes("chunk")) {
+    if (chunkLoadError) {
         loadingChunkErrorMessage = (
             <div>
                 This error is often caused by caching issues and can usually be resolved by{" "}
