@@ -363,7 +363,7 @@
   "Sell for": "Vender a",
   "Buy for": "Comprar en",
   "Flea price history": "Historial de precios del mercado de pulgas",
-  "Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %": "Cambio respecto a ayer: {{changeLast48h}} ₽ / {{changeLast48Percent}} %",
+  "Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %": "Cambio respecto a ayer: {{changeLast48h}} / {{changeLast48Percent}} %",
   "Lowest scanned price last 24h: {{low24hPrice}}": "Precio escaneado más bajo en las últimas 24 h: {{low24hPrice}}",
   "Highest scanned price last 24h: {{high24hPrice}}": "Precio escaneado más alto en las últimas 24 h: {{high24hPrice}}",
   "Updated: {{val, relativetime}}": "Actualizado: {{val, relativetime}}",

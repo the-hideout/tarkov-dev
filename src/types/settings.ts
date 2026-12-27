@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type {
+    fleaCurrencySchema,
     gameModeSchema,
     gameModeSettingsSchema,
     levelSettingKeySchema,
@@ -12,6 +13,7 @@ import type {
 } from "#src/features/settings/contracts";
 
 export type GameMode = z.infer<typeof gameModeSchema>;
+export type FleaCurrency = z.infer<typeof fleaCurrencySchema>;
 export type TarkovTrackerDomain = z.infer<typeof tarkovTrackerDomainSchema>;
 export type LoadingStatus = "idle" | "loading" | "succeeded" | "failed";
 export type GameModeSettings = z.infer<typeof gameModeSettingsSchema>;

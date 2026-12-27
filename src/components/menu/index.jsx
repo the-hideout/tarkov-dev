@@ -13,10 +13,8 @@ import {
     IconButton,
     Collapse,
     LinearProgress,
-    Button,
-    Dialog,
-    DialogActions,
-    DialogTitle,
+    Menu as MuiMenu,
+    MenuItem as MuiMenuItem,
 } from "@mui/material";
 
 import { caliberArrayWithSplit } from "../../modules/format-ammo.mjs";
@@ -31,6 +29,7 @@ import useTradersData from "../../features/traders/index.js";
 import CategoryMenu from "./CategoryMenu.jsx";
 import { getMenuData } from "./menu-data.js";
 import useMenuOverflow from "./useMenuOverflow.js";
+import useFleaCurrency from "../../hooks/useFleaCurrency.js";
 
 import gameModes from "../../data/game-modes.json";
 
@@ -47,7 +46,9 @@ const Menu = () => {
     const [alertStateOpen, setAlertStateOpen] = useState(
         alertConfig.alwaysShow || !alertsClosed.includes(alertConfig.bannerKey),
     );
-    const [gameModeDialogOpen, setGameModeDialogOpen] = useState(false);
+    const [gameModeMenuAnchor, setGameModeMenuAnchor] = useState(null);
+    const [currencyMenuAnchor, setCurrencyMenuAnchor] = useState(null);
+    const { fleaCurrency, allowedCurrencies, setFleaCurrency, isLoaded: fleaCurrencyLoaded } = useFleaCurrency();
 
     const gameMode = useSelector((state) => state.settings.gameMode);
     const loadingData = useSelector((state) => state.settings.loadingData);
@@ -120,16 +121,12 @@ const Menu = () => {
         return menuData.slice(visibleCount);
     }, [menuData, visibleCount]);
 
-    const handleDialogClose = () => {
-        setGameModeDialogOpen(false);
-    };
-
     const handleGameModeChange = useCallback(
-        (event) => {
-            dispatch(setGameMode(event.target.value));
-            setGameModeDialogOpen(false);
+        (newGameMode) => {
+            dispatch(setGameMode(newGameMode));
+            setGameModeMenuAnchor(null);
         },
-        [setGameMode, setGameModeDialogOpen, dispatch],
+        [dispatch],
     );
 
     return (
@@ -203,10 +200,12 @@ const Menu = () => {
                                     loading="lazy"
                                 />
                             </Link>
-                            <div
+                            <button
+                                type="button"
                                 className={`game-mode-toggle ${gameMode}`}
-                                onClick={() => setGameModeDialogOpen(true)}
+                                onClick={(event) => setGameModeMenuAnchor(event.currentTarget)}
                                 title={t("Click to switch game mode")}
+                                aria-haspopup="menu"
                             >
                                 <span>{gameModeTranslated}</span>
                                 {loadingData ? (
@@ -215,24 +214,61 @@ const Menu = () => {
                                         className={gameMode}
                                     />
                                 ) : null}
-                            </div>
-                            <Dialog open={gameModeDialogOpen} onClose={handleDialogClose} className="game-mode-dialog">
-                                <DialogTitle>{t("Game mode")}</DialogTitle>
-                                <DialogActions>
-                                    {gameModes.map((gm) => {
-                                        return (
-                                            <Button
-                                                onClick={handleGameModeChange}
-                                                value={gm}
-                                                className={`game-mode-button ${gm}${gm === gameMode ? " active" : ""}`}
-                                                key={gm}
+                            </button>
+                            <MuiMenu
+                                anchorEl={gameModeMenuAnchor}
+                                open={Boolean(gameModeMenuAnchor)}
+                                onClose={() => setGameModeMenuAnchor(null)}
+                                anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                                transformOrigin={{ vertical: "top", horizontal: "left" }}
+                                slotProps={{ paper: { className: "nav-select-menu" } }}
+                            >
+                                {gameModes.map((gm) => (
+                                    <MuiMenuItem
+                                        key={gm}
+                                        className={`game-mode-option ${gm}`}
+                                        selected={gm === gameMode}
+                                        onClick={() => handleGameModeChange(gm)}
+                                    >
+                                        {t(`game_mode_${gm}`)}
+                                    </MuiMenuItem>
+                                ))}
+                            </MuiMenu>
+                            {fleaCurrencyLoaded && allowedCurrencies.length > 1 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        className={`flea-currency-toggle ${fleaCurrency.toLowerCase()}`}
+                                        onClick={(event) => setCurrencyMenuAnchor(event.currentTarget)}
+                                        title={t("Click to switch flea market currency")}
+                                        aria-haspopup="menu"
+                                    >
+                                        {fleaCurrency}
+                                    </button>
+                                    <MuiMenu
+                                        anchorEl={currencyMenuAnchor}
+                                        open={Boolean(currencyMenuAnchor)}
+                                        onClose={() => setCurrencyMenuAnchor(null)}
+                                        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                                        transformOrigin={{ vertical: "top", horizontal: "left" }}
+                                        slotProps={{ paper: { className: "nav-select-menu" } }}
+                                    >
+                                        {allowedCurrencies.map((currency) => (
+                                            <MuiMenuItem
+                                                key={currency}
+                                                className={`currency-option ${currency.toLowerCase()}`}
+                                                selected={currency === fleaCurrency}
+                                                onClick={() => {
+                                                    setFleaCurrency(currency);
+                                                    setCurrencyMenuAnchor(null);
+                                                }}
                                             >
-                                                {t(`game_mode_${gm}`)}
-                                            </Button>
-                                        );
-                                    })}
-                                </DialogActions>
-                            </Dialog>
+                                                {currency}
+                                            </MuiMenuItem>
+                                        ))}
+                                    </MuiMenu>
+                                </>
+                            )}
                         </div>
 
                         <ul className="desktop-menu" ref={desktopMenuRef}>

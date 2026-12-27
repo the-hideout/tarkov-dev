@@ -20,6 +20,8 @@ function ItemCost({
     itemId,
     count,
     price = 0,
+    displayPrice: shownPrice,
+    displayCurrency = "RUB",
     vendor = { name: "N/A", normalizedName: "unknown" },
     priceType = "cash",
     priceDetails,
@@ -47,6 +49,9 @@ function ItemCost({
         useCraftIngredients = true;
     }
     let { displayPrice, tooltip, displayImage } = useMemo(() => {
+        // the price can be shown in another currency than the ruble price used for calculations
+        const priceToShow = shownPrice ?? price;
+        const currencyToShow = shownPrice ? displayCurrency : "RUB";
         let displayPrice = "";
         let tooltip = false;
         let displayImage = "";
@@ -76,7 +81,7 @@ function ItemCost({
                             setEditingCustomPrice(true);
                         }}
                     >
-                        {formatPrice(price)}
+                        {formatPrice(priceToShow, currencyToShow)}
                         {priceType === "custom" ? "*" : ""}
                     </span>
                     <span className={`no-click${editingCustomPrice ? "" : " hidden"}`}>
@@ -122,7 +127,7 @@ function ItemCost({
                             }}
                         />
                     </span>
-                    <span>{` = ${formatPrice(count * price)}`}</span>
+                    <span>{` = ${formatPrice(count * priceToShow, currencyToShow)}`}</span>
                 </span>
             );
         }
@@ -135,6 +140,8 @@ function ItemCost({
         itemId,
         count,
         price,
+        shownPrice,
+        displayCurrency,
         isTool,
         customPrice,
         setCustomPrice,

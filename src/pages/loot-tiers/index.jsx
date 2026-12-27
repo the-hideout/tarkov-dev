@@ -8,6 +8,7 @@ import { Icon } from "@mdi/react";
 import { mdiFinance } from "@mdi/js";
 
 import useStateWithLocalStorage from "../../hooks/useStateWithLocalStorage.jsx";
+import useFleaCurrency, { getItemFleaPrices } from "../../hooks/useFleaCurrency.js";
 
 import SEO from "../../components/SEO.jsx";
 import ItemGrid from "../../components/item-grid/index.jsx";
@@ -42,6 +43,7 @@ const arrayChunk = (inputArray, chunkLength) => {
 
 function LootTier(props) {
     const settings = useSelector((state) => state.settings[state.settings.gameMode]);
+    const { fleaCurrency } = useFleaCurrency();
     const [numberFilter, setNumberFilter] = useState(DEFAULT_MAX_ITEMS);
     const [minPrice, setMinPrice] = useStateWithLocalStorage("minPrice", 0);
     const [ignoreFleaSetting, setIgnoreFleaSetting] = useStateWithLocalStorage("ignoreFleaSetting", false);
@@ -152,6 +154,7 @@ function LootTier(props) {
                 let sellTo = item.sellForTradersBest.vendor.name;
                 let sellToNormalized = item.sellForTradersBest.vendor.normalizedName;
                 let normalizedName = item.normalizedName;
+                let displayPricePerSlot;
 
                 if (item.types.includes("gun")) {
                     // Overrides guns' dimensions using their default height and width.
@@ -188,6 +191,13 @@ function LootTier(props) {
                         sellTo = "Flea Market";
                         sellToNormalized = "flea-market";
                         priceRUB = fleaPrice;
+                        // show the flea price in the selected flea currency; tiers are still calculated in rubles
+                        // the flea fee is based on the ruble base price, so the shown price doesn't include it
+                        const currencyFleaPrice =
+                            fleaCurrency !== "RUB" && getItemFleaPrices(item, fleaCurrency)?.lastLowPrice;
+                        if (currencyFleaPrice) {
+                            displayPricePerSlot = Math.floor(currencyFleaPrice / slots);
+                        }
                     }
                 }
 
@@ -196,6 +206,8 @@ function LootTier(props) {
                     sellTo: sellTo,
                     sellToNormalized: sellToNormalized,
                     pricePerSlot: Math.floor(priceRUB / slots),
+                    displayPricePerSlot,
+                    displayCurrency: displayPricePerSlot ? fleaCurrency : undefined,
                     normalizedName,
                     width,
                     height,
@@ -211,7 +223,7 @@ function LootTier(props) {
 
                 return true;
             });
-    }, [settings, items, handbook, ignoreFleaSetting]);
+    }, [settings, items, handbook, ignoreFleaSetting, fleaCurrency]);
 
     const typeFilteredItems = useMemo(() => {
         const innerTypeFilteredItems = itemData.filter((item) => {

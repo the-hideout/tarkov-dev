@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { RootState } from "#src/store";
 import { localStorageReadJson, localStorageWriteJson } from "#src/utils/local-storage";
 import type {
+    FleaCurrency,
     GameMode,
     GameModeSettings,
     LevelSettingKey,
@@ -210,6 +211,10 @@ const settingsSlice = createSlice({
             state[state.gameMode].hideDogtagBarters = action.payload;
             persistCurrentGameModeSettings(state);
         },
+        setFleaCurrency: (state, action: PayloadAction<FleaCurrency | null>) => {
+            state[state.gameMode].fleaCurrency = action.payload;
+            persistCurrentGameModeSettings(state);
+        },
         setStationOrTraderLevel: (state, action: PayloadAction<{ target: LevelSettingKey; value: number }>) => {
             state[state.gameMode][action.payload.target] = action.payload.value;
             persistCurrentGameModeSettings(state);
@@ -358,6 +363,8 @@ export const selectAllSkills = createSelector([selectGameModeSettings], (mode) =
 
 export const selectCompletedQuests = createSelector([selectGameModeSettings], (mode) => mode.completedQuests);
 
+export const selectFleaCurrencySetting = (state: RootState) => selectGameModeSettings(state).fleaCurrency;
+
 export const {
     setTarkovTrackerAPIKey,
     setPlayerLevel,
@@ -367,6 +374,7 @@ export const {
     toggleHideRemoteControl,
     toggleHidePriceHistory,
     toggleHideDogtagBarters,
+    setFleaCurrency,
     setPlayerPosition,
     setGameMode,
     setFleaMarketFactors,

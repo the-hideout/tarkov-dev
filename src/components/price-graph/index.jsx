@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Slider } from "@mui/material";
 
 import formatPrice from "../../modules/format-price.js";
+import useFleaCurrency from "../../hooks/useFleaCurrency.js";
 import apiRequest from "../..//modules/api-request.mjs";
 // import { getRelativeTimeAndUnit } from '../../modules/format-duration.js';
 
@@ -29,8 +30,16 @@ function PriceGraph({ item, itemId, days }) {
         days = 7;
     }
 
+    const { fleaCurrency: currency } = useFleaCurrency();
     const [filterRange, setFilterRange] = useState([0, 0]);
     const [data, setPriceData] = useState();
+    const [rangeCurrency, setRangeCurrency] = useState(currency);
+
+    // reset the selected time range when the currency changes
+    if (rangeCurrency !== currency) {
+        setRangeCurrency(currency);
+        setFilterRange([0, 0]);
+    }
 
     const { t } = useTranslation();
     const gameMode = useSelector((state) => state.settings.gameMode);
@@ -52,13 +61,17 @@ function PriceGraph({ item, itemId, days }) {
             });
     }, [itemId, gameMode]);
 
-    const daysData = useMemo(() => {
+    const allDaysData = useMemo(() => {
         if (!data) {
             return [];
         }
         const cutoffTimestamp = new Date().setDate(new Date().getDate() - days);
         return data.filter((scan) => scan.timestamp >= cutoffTimestamp);
     }, [data, days]);
+
+    const daysData = useMemo(() => {
+        return allDaysData.filter((scan) => (scan.currency ?? "RUB") === currency);
+    }, [allDaysData, currency]);
 
     const { dayTicks, tickLabels } = useMemo(() => {
         const returnValues = {
@@ -168,7 +181,7 @@ function PriceGraph({ item, itemId, days }) {
                             if (new Date(datum.x) >= thirtyDaysAgo) {
                                 timeLabel = `\n${new Date(datum.x).toLocaleTimeString(navigator.language, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
                             }
-                            return `${formatPrice(datum.y)}${timeLabel}\n${new Date(datum.x).toLocaleDateString(navigator.language, { dateStyle: "short" })}`;
+                            return `${formatPrice(datum.y, currency)}${timeLabel}\n${new Date(datum.x).toLocaleDateString(navigator.language, { dateStyle: "short" })}`;
                         }}
                     />
                 }
@@ -233,9 +246,10 @@ function PriceGraph({ item, itemId, days }) {
                 }}
             >
                 <Slider
-                    defaultValue={[dayTicks[0], parseInt(data[data.length - 1].timestamp)]}
+                    key={currency}
+                    defaultValue={[dayTicks[0], parseInt(daysData[daysData.length - 1].timestamp)]}
                     min={dayTicks[0]}
-                    max={parseInt(data[data.length - 1].timestamp)}
+                    max={parseInt(daysData[daysData.length - 1].timestamp)}
                     marks={dayTicks.reduce((allMarks, current) => {
                         allMarks.push({ label: "", value: current });
                         return allMarks;

@@ -176,6 +176,13 @@
     padding-left: 5px;
 }
 
+.tooltip-note {
+    margin-top: 4px;
+    font-size: 0.9em;
+    font-style: italic;
+    opacity: 0.8;
+}
+
 /* Flea price history */
 .item-price-stats {
     display: flex;

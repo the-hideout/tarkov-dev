@@ -19,6 +19,8 @@ function RewardCell({
     count,
     source,
     sellValue,
+    sellDisplayValue,
+    sellCurrency = "RUB",
     sellTo,
     sellNote = false,
     valueTooltip,
@@ -58,7 +60,7 @@ function RewardCell({
         let shownPrice = t("N/A");
         let shownSellTo = "";
         if (sellValue) {
-            shownPrice = formatPrice(sellValue);
+            shownPrice = formatPrice(sellDisplayValue ?? sellValue, sellDisplayValue ? sellCurrency : "RUB");
             shownSellTo = ` @ ${sellTo}`;
         }
         return (
@@ -122,6 +124,8 @@ function RewardCell({
         dispatch,
         item,
         sellValue,
+        sellDisplayValue,
+        sellCurrency,
         sellType,
         sellTo,
         customPrice,

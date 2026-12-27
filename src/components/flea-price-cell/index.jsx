@@ -33,6 +33,7 @@ const FleaPriceCell = function (props) {
         <ValueCell
             value={props.value}
             count={props.row.original.count}
+            currency={props.currency}
             noValue={
                 <div className="center-content">
                     <Tooltip placement="bottom" title={noFleaTip} arrow>
