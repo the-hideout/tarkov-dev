@@ -796,6 +796,7 @@ function Player() {
             UnrankedLastHero: "Last Hero",
             UnrankedCheckPoint: "Checkpoint",
             UnrankedBlastGang: "Blast Gang",
+            UnrankedShootOutDuo: "ShootOut Duo",
         };
         const statTypes = [
             "Kills",
