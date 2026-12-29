@@ -13,6 +13,7 @@ import formatPrice from "../../modules/format-price.js";
 import "./index.css";
 import useItemsData from "../../features/items/index.js";
 import useQuestsData from "../../features/quests/index.js";
+import useFleaCurrency, { getItemFleaPrices } from "../../hooks/useFleaCurrency.js";
 
 function ItemSearch({
     defaultValue,
@@ -26,6 +27,7 @@ function ItemSearch({
     const { data: items } = useItemsData();
     const { data: tasks } = useQuestsData();
     const { t } = useTranslation();
+    const { fleaCurrency } = useFleaCurrency();
 
     const [nameFilter, setNameFilter] = useState(defaultValue || "");
     const [searchFor, setSearchFor] = useState(defaultSearch || "item");
@@ -145,6 +147,8 @@ function ItemSearch({
                         sellFor: itemData.sellFor,
                         width: itemData.width,
                         height: itemData.height,
+                        // flea sell price in the selected flea currency
+                        fleaSellPrice: getItemFleaPrices(itemData, fleaCurrency)?.lastLowPrice,
                     };
 
                     const buyOnFleaPrice = itemData.buyFor.find(
@@ -152,7 +156,7 @@ function ItemSearch({
                     );
 
                     if (buyOnFleaPrice) {
-                        formattedItem.instaProfit = itemData.sellForTradersBest.priceRUB - buyOnFleaPrice.price;
+                        formattedItem.instaProfit = itemData.sellForTradersBest.priceRUB - buyOnFleaPrice.priceRUB;
                     }
 
                     return formattedItem;
@@ -180,12 +184,12 @@ function ItemSearch({
                     (buyPrice) => buyPrice.vendor.normalizedName === "flea-market",
                 );
 
-                if (sellOnFleaPrice) {
+                if (sellOnFleaPrice && formattedItem.fleaSellPrice) {
                     let toolTip = [<div key="item-search-sell-to-tooltip">{t("Sell to Flea")}</div>];
                     if (formattedItem.width > 1 || formattedItem.height > 1) {
                         toolTip.push(
                             <div key="item-search-sell-to-per-slot">
-                                {`\n ${t("Per slot")}: ${formatPrice(Math.round(sellOnFleaPrice.priceRUB / (formattedItem.width * formattedItem.height)))}`}
+                                {`\n ${t("Per slot")}: ${formatPrice(Math.round(formattedItem.fleaSellPrice / (formattedItem.width * formattedItem.height)), fleaCurrency)}`}
                             </div>,
                         );
                     }
@@ -198,7 +202,7 @@ function ItemSearch({
                                     className="item-search-price"
                                     src={`${process.env.PUBLIC_URL}/images/traders/${sellOnFleaPrice.vendor.normalizedName}-icon.jpg`}
                                 />
-                                <span>{formatPrice(sellOnFleaPrice.priceRUB)}</span>
+                                <span>{formatPrice(formattedItem.fleaSellPrice, fleaCurrency)}</span>
                             </span>
                         </Tooltip>,
                     );
@@ -248,7 +252,7 @@ function ItemSearch({
         }
 
         return returnData;
-    }, [searchFor, nameFilter, showDropdown, items, tasks, t]);
+    }, [searchFor, nameFilter, showDropdown, items, tasks, t, fleaCurrency]);
 
     useEffect(() => {
         if (enterPress && data[cursor]) {

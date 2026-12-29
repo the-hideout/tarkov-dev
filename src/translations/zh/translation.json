@@ -363,7 +363,7 @@
   "Sell for": "出售给",
   "Buy for": "购买自",
   "Flea price history": "跳蚤市场价格历史",
-  "Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %": "与昨日相比变化：{{changeLast48h}} ₽ / {{changeLast48Percent}} %",
+  "Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %": "与昨日相比变化：{{changeLast48h}} / {{changeLast48Percent}} %",
   "Lowest scanned price last 24h: {{low24hPrice}}": "过去 24 小时扫描到的最低价格：{{low24hPrice}}",
   "Highest scanned price last 24h: {{high24hPrice}}": "过去 24 小时扫描到的最高价格：{{high24hPrice}}",
   "Updated: {{val, relativetime}}": "更新于：{{val, relativetime}}",

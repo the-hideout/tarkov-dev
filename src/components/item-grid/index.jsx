@@ -69,6 +69,8 @@ function ItemGrid(props) {
                             <ItemTooltip
                                 key={`${item.id}-tooltip`}
                                 pricePerSlot={item.pricePerSlot}
+                                displayPricePerSlot={item.displayPricePerSlot}
+                                displayCurrency={item.displayCurrency}
                                 slots={item.baseImageLink ? item.slots : 1}
                                 sellTo={item.sellTo}
                                 name={item.name}

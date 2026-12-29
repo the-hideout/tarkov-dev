@@ -367,7 +367,7 @@
   "Sell for": "Продается за",
   "Buy for": "Покупается за",
   "Flea price history": "История цен на блошином рынке",
-  "Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %": "По сравнению со вчерашним днем: {{changeLast48h}} ₽ / {{changeLast48Percent}} %",
+  "Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %": "По сравнению со вчерашним днем: {{changeLast48h}} / {{changeLast48Percent}} %",
   "Lowest scanned price last 24h: {{low24hPrice}}": "Наименьшая цена сканированная за последние 24 часа: {{low24hPrice}}",
   "Highest scanned price last 24h: {{high24hPrice}}": "Максимальная цена сканированная за последние 24 часа: {{high24hPrice}}",
   "Updated: {{val, relativetime}}": "Обновлено: {{val, relativetime}}",

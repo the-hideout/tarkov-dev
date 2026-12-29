@@ -28,6 +28,7 @@ import useItemsData, { useHandbookData } from "../../features/items/index.js";
 import useHideoutData from "../../features/hideout/index.js";
 import useQuestsData from "../../features/quests/index.js";
 import { selectAllSkills } from "#src/features/settings/settingsSlice";
+import useFleaCurrency, { getItemFleaPrices } from "../../hooks/useFleaCurrency.js";
 
 import CanvasGrid from "../canvas-grid/index.jsx";
 
@@ -325,6 +326,7 @@ function SmallItemTable(props) {
     const { t } = useTranslation();
     const settings = useSelector((state) => state.settings[state.settings.gameMode]);
     const skills = useSelector(selectAllSkills);
+    const { fleaCurrency } = useFleaCurrency();
 
     const { data: handbook } = useHandbookData();
     const { materialDestructibilityMap, materialRepairabilityMap } = useMemo(() => {
@@ -525,9 +527,19 @@ function SmallItemTable(props) {
                 formattedItem.buyOnFleaPrice = 0;
             }
 
-            if (formattedItem.buyOnFleaPrice && formattedItem.buyOnFleaPrice.price > 0) {
+            // flea prices for display in the selected flea currency
+            // the RUB values above are still used for profit calculations and comparisons with traders
+            const currencyFleaPrices = getItemFleaPrices(itemData, fleaCurrency);
+            if (currencyFleaPrices) {
+                formattedItem.fleaSellPrice = currencyFleaPrices.lastLowPrice;
+                formattedItem.fleaBuyPrice = formattedItem.buyOnFleaPrice
+                    ? (currencyFleaPrices.avg24hPrice ?? currencyFleaPrices.lastLowPrice)
+                    : undefined;
+            }
+
+            if (formattedItem.buyOnFleaPrice && formattedItem.buyOnFleaPrice.priceRUB > 0) {
                 formattedItem.instaProfit =
-                    formattedItem.sellForTradersBest?.priceRUB - formattedItem.buyOnFleaPrice.price;
+                    formattedItem.sellForTradersBest?.priceRUB - formattedItem.buyOnFleaPrice.priceRUB;
             }
 
             if (formattedItem.barters.length > 0) {
@@ -777,7 +789,7 @@ function SmallItemTable(props) {
                 item.sellFor = item.sellFor?.filter((sell) => sell.vendor.normalizedName === traderFilter);
 
                 if (item.buyOnFleaPrice) {
-                    item.instaProfit = item.sellForTradersBest?.priceRUB - item.buyOnFleaPrice.price;
+                    item.instaProfit = item.sellForTradersBest?.priceRUB - item.buyOnFleaPrice.priceRUB;
                 } else if (traderBuybackFilter && item.cheapestObtainPrice) {
                     item.instaProfit = item.sellForTradersBest?.priceRUB - item.cheapestObtainPrice;
                 }
@@ -1123,6 +1135,7 @@ function SmallItemTable(props) {
         showAllSources,
         idFilter,
         excludeArmor,
+        fleaCurrency,
         requireArmor,
         minSlots,
         has3Slot,
@@ -1248,7 +1261,7 @@ function SmallItemTable(props) {
             useColumns.push({
                 Header: t("Sell to Flea"),
                 id: "fleaValue",
-                accessor: (d) => Number(d.lastLowPrice),
+                accessor: (d) => Number(d.fleaSellPrice),
                 sortType: (a, b, columnId, desc) => {
                     const aFlea = a.values.fleaValue || (desc ? Number.MIN_SAFE_INTEGER : Number.MAX_SAFE_INTEGER);
                     const bFlea = b.values.fleaValue || (desc ? Number.MIN_SAFE_INTEGER : Number.MAX_SAFE_INTEGER);
@@ -1292,6 +1305,7 @@ function SmallItemTable(props) {
                             }
                             slots={slots}
                             showSlotValue={showSlotValue}
+                            currency={fleaCurrency}
                         />
                     );
                 },
@@ -1303,14 +1317,14 @@ function SmallItemTable(props) {
             useColumns.push({
                 Header: t("Buy on Flea"),
                 id: "fleaPrice",
-                accessor: (d) => Number(d.buyOnFleaPrice?.price),
+                accessor: (d) => Number(d.fleaBuyPrice),
                 sortType: (a, b, columnId, desc) => {
                     const aFlea = a.values.fleaPrice || (desc ? Number.MIN_SAFE_INTEGER : Number.MAX_SAFE_INTEGER);
                     const bFlea = b.values.fleaPrice || (desc ? Number.MIN_SAFE_INTEGER : Number.MAX_SAFE_INTEGER);
 
                     return aFlea - bFlea;
                 },
-                Cell: FleaPriceCell,
+                Cell: (props) => <FleaPriceCell {...props} currency={fleaCurrency} />,
                 position: fleaPrice,
             });
         }
@@ -2180,6 +2194,7 @@ function SmallItemTable(props) {
         return useColumns;
     }, [
         t,
+        fleaCurrency,
         instaProfit,
         traderPrice,
         traderOffer,

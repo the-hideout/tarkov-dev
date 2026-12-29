@@ -366,7 +366,7 @@
   "Sell for": "Vendre pour",
   "Buy for": "Acheter pour",
   "Flea price history": "Historique des prix du Marchés",
-  "Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %": "Changement par rapport à hier : {{changeLast48h}} ₽ / {{changeLast48Percent}} %",
+  "Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %": "Changement par rapport à hier : {{changeLast48h}} / {{changeLast48Percent}} %",
   "Lowest scanned price last 24h: {{low24hPrice}}": "Prix scanné le plus bas ces 24h : {{low24hPrice}}",
   "Highest scanned price last 24h: {{high24hPrice}}": "Prix scanné le plus élevé au cours des dernières 24h : {{high24hPrice}}",
   "Updated: {{val, relativetime}}": "Mise à jour: {{val, relativetime}}",

@@ -6,6 +6,9 @@ import { Provider } from "react-redux";
 import { BrowserRouter } from "react-router";
 
 import ScrollToTop from "./components/scroll-to-top/index.jsx";
+import { registerChunkLoadErrorHandler } from "./modules/chunk-load-error.mjs";
+
+registerChunkLoadErrorHandler();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

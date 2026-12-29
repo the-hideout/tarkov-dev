@@ -75,6 +75,8 @@ function CostItemsCell({
                                     barterId={barterId}
                                     count={costItem.count}
                                     price={costItem.pricePerUnit}
+                                    displayPrice={costItem.displayPrice}
+                                    displayCurrency={costItem.displayCurrency}
                                     vendor={costItem.vendor}
                                     priceType={costItem.priceType}
                                     isTool={costItem.isTool}

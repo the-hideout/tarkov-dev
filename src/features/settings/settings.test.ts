@@ -6,6 +6,7 @@ import settingsReducer, {
     fetchTarkovTrackerProgress,
     localStorageReadJsonGameMode,
     localStorageWriteJsonGameMode,
+    setFleaCurrency,
     setGameMode,
     setMinDogtagLevel,
     setPlayerLevel,
@@ -172,6 +173,19 @@ describe("persisted settings", () => {
         expect(state.regular.generator).toBe(0);
         expect(createInitialSettingsState().pve.playerLevel).toBe(30);
         expect(localStorage.getItem("regularSettings")).toContain('"playerLevel":15');
+    });
+
+    it("stores the flea currency per game mode and ignores invalid stored values", () => {
+        expect(createInitialSettingsState().regular.fleaCurrency).toBeNull();
+        let state = settingsReducer(undefined, setFleaCurrency("USD"));
+        state = settingsReducer(state, setGameMode("pvp-season"));
+        state = settingsReducer(state, setFleaCurrency("EUR"));
+        expect(state.regular.fleaCurrency).toBe("USD");
+        expect(state["pvp-season"].fleaCurrency).toBe("EUR");
+        expect(state.pve.fleaCurrency).toBeNull();
+        expect(createInitialSettingsState()["pvp-season"].fleaCurrency).toBe("EUR");
+        localStorage.setItem("pveSettings", JSON.stringify({ fleaCurrency: "GBP" }));
+        expect(createInitialSettingsState().pve.fleaCurrency).toBeNull();
     });
 
     it("clears and persists all mode tokens when the tracker service changes", () => {

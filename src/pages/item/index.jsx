@@ -65,6 +65,7 @@ import { getRelativeTimeAndUnit } from "../../modules/format-duration.js";
 import fleaMarketFee from "../../modules/flea-market-fee.mjs";
 
 import useStateWithLocalStorage from "../../hooks/useStateWithLocalStorage.jsx";
+import useFleaCurrency, { getItemFleaPrices } from "../../hooks/useFleaCurrency.js";
 import { wipeDetails } from "../../modules/wipe-length.js";
 
 import i18n from "../../i18n.js";
@@ -121,6 +122,7 @@ function Item() {
     );
 
     const [priceDays, setPriceDays] = useStateWithLocalStorage("historicalPriceDays", 7);
+    const { fleaCurrency: priceCurrency } = useFleaCurrency();
 
     const loadingData = useMemo(() => {
         return {
@@ -397,6 +399,9 @@ function Item() {
         ),
     );
 
+    // flea prices in the selected flea currency
+    const currencyPrices = getItemFleaPrices(currentItemData, priceCurrency) ?? {};
+
     const sellForTraders = currentItemData.sellFor.filter((sellFor) => sellFor.vendor.normalizedName !== "flea-market");
 
     currentItemData.fee = fleaMarketFee(currentItemData.basePrice, currentItemData.lastLowPrice);
@@ -498,9 +503,60 @@ The max profitable price is impacted by the intel center and hideout management 
         );
     }
 
+    // show the flea price in the selected flea currency
+    // flea fees are paid in rubles and based on the ruble base price, so fees and profit are shown in rubles
+    if (priceCurrency !== "RUB" && currentItemData.lastLowPrice && currencyPrices.lastLowPrice) {
+        fleaSellPriceDisplay = formatPrice(currencyPrices.lastLowPrice, priceCurrency);
+        const currencyRate = handbook.currencyRates?.[priceCurrency];
+        if (!useFleaPrice && currentItemData.bestPrice) {
+            // the best price to sell for is calculated from ruble prices
+            fleaTooltip = (
+                <div>
+                    {fleaTooltip}
+                    <div className="tooltip-note">{t("Based on ruble flea market prices.")}</div>
+                </div>
+            );
+        } else {
+            const sellPriceRUB = currencyRate ? Math.round(currencyPrices.lastLowPrice * currencyRate) : 0;
+            const sellFeeRUB = currencyRate ? fleaMarketFee(currentItemData.basePrice, sellPriceRUB) : 0;
+            fleaTooltip = (
+                <div>
+                    <div className="tooltip-calculation">
+                        {t("Likely sell price")}{" "}
+                        <div className="tooltip-price-wrapper">
+                            {formatPrice(currencyPrices.lastLowPrice, priceCurrency)}
+                        </div>
+                    </div>
+                    {currencyRate ? (
+                        <>
+                            <div className="tooltip-calculation">
+                                {t("Fee (paid in rubles)")}{" "}
+                                <div className="tooltip-price-wrapper">{formatPrice(sellFeeRUB)}</div>
+                            </div>
+                            <div className="tooltip-calculation">
+                                {t("Profit (in rubles)")}{" "}
+                                <div className="tooltip-price-wrapper">{`≈ ${formatPrice(sellPriceRUB - sellFeeRUB)}`}</div>
+                            </div>
+                            <div className="tooltip-note">{t("Converted to rubles at trader exchange rates.")}</div>
+                        </>
+                    ) : null}
+                </div>
+            );
+        }
+    }
+
     let showRestrictedType = currentItemData.types.includes("backpack") ? "backpack" : undefined;
 
-    let dateParsed = Date.parse(currentItemData.updated);
+    const formatPriceChange = (value) => {
+        const locales = { RUB: "ru-RU", USD: "en-US", EUR: "de-DE" };
+        return new Intl.NumberFormat(locales[priceCurrency] ?? "ru-RU", {
+            style: "currency",
+            currency: priceCurrency,
+            maximumFractionDigits: 0,
+        }).format(value ?? 0);
+    };
+
+    let dateParsed = Date.parse(currencyPrices.lastScan ?? currentItemData.updated);
     let date = new Date(dateParsed);
     let relativeTime = getRelativeTimeAndUnit(dateParsed);
 
@@ -804,11 +860,23 @@ The max profitable price is impacted by the intel center and hideout management 
                                                 <div
                                                     className={`item-price-value${priceIsLocked(currentItemData, buyForSource)}`}
                                                 >
-                                                    <TraderPrice
-                                                        currency={buyForSource.currency}
-                                                        price={buyForSource.price}
-                                                        priceRUB={buyForSource.priceRUB}
-                                                    />
+                                                    {isFlea &&
+                                                    (currencyPrices.avg24hPrice ?? currencyPrices.lastLowPrice) ? (
+                                                        <TraderPrice
+                                                            currency={priceCurrency}
+                                                            price={
+                                                                currencyPrices.avg24hPrice ??
+                                                                currencyPrices.lastLowPrice
+                                                            }
+                                                            priceRUB={buyForSource.priceRUB}
+                                                        />
+                                                    ) : (
+                                                        <TraderPrice
+                                                            currency={buyForSource.currency}
+                                                            price={buyForSource.price}
+                                                            priceRUB={buyForSource.priceRUB}
+                                                        />
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -852,19 +920,19 @@ The max profitable price is impacted by the intel center and hideout management 
                                 <PriceGraph item={currentItemData} days={priceDays} />
                                 <div className="item-price-stats">
                                     <div className="item-price-stat">
-                                        {t("Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %", {
-                                            changeLast48h: currentItemData.changeLast48h,
-                                            changeLast48Percent: currentItemData.changeLast48hPercent,
+                                        {t("Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %", {
+                                            changeLast48h: formatPriceChange(currencyPrices.changeLast48h),
+                                            changeLast48Percent: currencyPrices.changeLast48hPercent,
                                         })}
                                     </div>
                                     <div className="item-price-stat">
                                         {t("Lowest scanned price last 24h: {{low24hPrice}}", {
-                                            low24hPrice: formatPrice(currentItemData.low24hPrice),
+                                            low24hPrice: formatPrice(currencyPrices.low24hPrice, priceCurrency),
                                         })}
                                     </div>
                                     <div className="item-price-stat">
                                         {t("Highest scanned price last 24h: {{high24hPrice}}", {
-                                            high24hPrice: formatPrice(currentItemData.high24hPrice),
+                                            high24hPrice: formatPrice(currencyPrices.high24hPrice, priceCurrency),
                                         })}
                                     </div>
                                     <div className="item-price-stat" title={date.toLocaleString(i18n.language)}>

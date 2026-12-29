@@ -361,7 +361,7 @@
   "Sell for": "の販売品です",
   "Buy for": "のために購入する",
   "Flea price history": "フリーマーケットの価格履歴",
-  "Change vs yesterday: {{changeLast48h}} ₽ / {{changeLast48Percent}} %": "昨日との比較で変化: {{changeLast48h}} ₽ /{{changeLast48Percent}} %",
+  "Change vs yesterday: {{changeLast48h}} / {{changeLast48Percent}} %": "昨日との比較で変化: {{changeLast48h}} /{{changeLast48Percent}} %",
   "Lowest scanned price last 24h: {{low24hPrice}}": "直近24時間の最安値スキャン価格：{{low24hPrice}}",
   "Highest scanned price last 24h: {{high24hPrice}}": "直近24時間のスキャン価格の最高値：{{high24hPrice}}",
   "Updated: {{val, relativetime}}": "更新しました：{{val, relativetime}}",

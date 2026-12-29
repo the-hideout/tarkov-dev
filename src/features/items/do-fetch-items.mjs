@@ -1,5 +1,6 @@
 import APIQuery from "../../modules/api-query.mjs";
 import { localStorageWriteJson } from "#src/utils/local-storage";
+import { getCurrencyRates, fillRubleFleaPrices } from "../../modules/flea-currency.mjs";
 
 class ItemsQuery extends APIQuery {
     constructor() {
@@ -9,9 +10,10 @@ class ItemsQuery extends APIQuery {
     async query(options) {
         const { language, gameMode, prebuild } = options;
         //console.time('items query');
-        const [itemData, traders, itemGrids] = await Promise.all([
+        const [itemData, traders, fleaPrices, itemGrids] = await Promise.all([
             this.apiRequest(`${gameMode}/items`, { lang: language }),
             this.apiRequest(`${gameMode}/traders`, { lang: language }),
+            this.apiRequest(`${gameMode}/prices`),
             this.getItemGrids(prebuild),
         ]);
 
@@ -20,7 +22,17 @@ class ItemsQuery extends APIQuery {
         localStorageWriteJson("Tr", flea.sellRequirementFeeRate);
         localStorageWriteJson("fleaEnabled", flea.enabled);
 
+        // ruble values of the other currencies, for comparing flea prices in those currencies with trader prices
+        const currencyRates = getCurrencyRates(fleaPrices.currencies, itemData.items);
+
         const allItems = Object.values(itemData.items).map((rawItem) => {
+            rawItem.prices = fleaPrices.prices?.[rawItem.id] ?? {};
+            // when the item has no ruble flea prices (e.g. rubles aren't allowed on the flea market),
+            // fill the ruble price fields from another allowed currency so they can be compared with traders
+            const fleaPriceCurrency = fillRubleFleaPrices(rawItem, flea.allowedCurrencies, currencyRates);
+            const nativeFleaPrices = fleaPriceCurrency ? rawItem.prices[fleaPriceCurrency] : rawItem;
+            const fleaCurrency = fleaPriceCurrency ?? "RUB";
+
             // add buyFor
             rawItem.buyFor = [];
             const fleaBuyPrice = rawItem.avg24hPrice ?? rawItem.lastLowPrice;
@@ -30,8 +42,8 @@ class ItemsQuery extends APIQuery {
                         name: flea.name,
                         normalizedName: flea.normalizedName,
                     },
-                    price: fleaBuyPrice,
-                    currency: "RUB",
+                    price: nativeFleaPrices.avg24hPrice ?? nativeFleaPrices.lastLowPrice,
+                    currency: fleaCurrency,
                     priceRUB: fleaBuyPrice,
                     requirements: [
                         {
@@ -74,8 +86,8 @@ class ItemsQuery extends APIQuery {
                         name: flea.name,
                         normalizedName: flea.normalizedName,
                     },
-                    price: rawItem.lastLowPrice,
-                    currency: "RUB",
+                    price: nativeFleaPrices.lastLowPrice,
+                    currency: fleaCurrency,
                     priceRUB: rawItem.lastLowPrice,
                     requirements: [
                         {
@@ -280,6 +292,8 @@ class ItemsQuery extends APIQuery {
                 skills: itemData.skills,
                 mastering: itemData.mastering,
                 settings: itemData.settings,
+                // ruble value of one unit of each currency, for converting flea prices
+                currencyRates,
             },
         };
     }

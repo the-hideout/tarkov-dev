@@ -16,6 +16,7 @@ function ValueCell(props) {
         showSlotValue,
         valueCount = 1,
         valueDetails,
+        currency = "RUB",
     } = props;
     const { t } = useTranslation();
 
@@ -23,14 +24,14 @@ function ValueCell(props) {
     if (count > 1 && value) {
         countTag = (
             <div>
-                {formatPrice(value)} x {count}
+                {formatPrice(value, currency)} x {count}
             </div>
         );
     }
     if (valueCount > 1) {
         countTag = (
             <Tooltip title={t("Cost per unit")} placement="bottom" arrow>
-                <div className="trader-unlock-wrapper">{formatPrice(Math.round(value / valueCount))}</div>
+                <div className="trader-unlock-wrapper">{formatPrice(Math.round(value / valueCount), currency)}</div>
             </Tooltip>
         );
     }
@@ -38,7 +39,7 @@ function ValueCell(props) {
     if (value && showSlotValue && slots > 1) {
         slotValue = (
             <Tooltip title={t("Per slot")} placement="bottom" arrow>
-                <div className="trader-unlock-wrapper">{formatPrice(Math.round(value / slots))}</div>
+                <div className="trader-unlock-wrapper">{formatPrice(Math.round(value / slots), currency)}</div>
             </Tooltip>
         );
     }
@@ -47,7 +48,7 @@ function ValueCell(props) {
     if (highlightProfit && value !== 0) {
         className = value > 0 ? "craft-profit" : "craft-loss";
     }
-    let displayValue = <div className={className}>{value ? formatPrice(value * count) : noValue}</div>;
+    let displayValue = <div className={className}>{value ? formatPrice(value * count, currency) : noValue}</div>;
 
     if (valueDetails && Array.isArray(valueDetails) & (valueDetails.length > 0)) {
         displayValue = (
@@ -60,7 +61,7 @@ function ValueCell(props) {
                                 style={{ float: "right", paddingLeft: "5px" }}
                                 className={detail.value > 0 ? "craft-profit" : "craft-loss"}
                             >
-                                {formatPrice(detail.value)}
+                                {formatPrice(detail.value, currency)}
                             </span>
                         </div>
                     );

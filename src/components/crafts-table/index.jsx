@@ -22,6 +22,7 @@ import bestPrice from "../../modules/best-price.js";
 import { useHandbookData } from "../../features/items/index.js";
 
 import FleaMarketLoadingIcon from "../FleaMarketLoadingIcon.jsx";
+import useFleaCurrency, { getItemFleaPrices } from "../../hooks/useFleaCurrency.js";
 
 function CraftTable({
     selectedStation,
@@ -37,6 +38,7 @@ function CraftTable({
     const settings = useSelector((state) => state.settings[state.settings.gameMode]);
     const stations = useSelector(selectAllStations);
     const skills = useSelector(selectAllSkills);
+    const { fleaCurrency } = useFleaCurrency();
     const [skippedBySettings, setSkippedBySettings] = useState(false);
 
     const [sortState, setSortState] = useState([{ id: "profit", desc: true }]);
@@ -180,6 +182,22 @@ function CraftTable({
                     allowAllSources: showAll,
                     useBarterIngredients,
                     useCraftIngredients,
+                }).map((costItem) => {
+                    // show items bought on the flea market in the selected flea currency
+                    // costs are still calculated in rubles
+                    if (
+                        fleaCurrency === "RUB" ||
+                        costItem.priceType !== "cash" ||
+                        costItem.vendor?.normalizedName !== "flea-market"
+                    ) {
+                        return costItem;
+                    }
+                    const fleaPrices = getItemFleaPrices(costItem.item, fleaCurrency);
+                    const displayPrice = fleaPrices?.avg24hPrice ?? fleaPrices?.lastLowPrice;
+                    if (!displayPrice) {
+                        return costItem;
+                    }
+                    return { ...costItem, displayPrice, displayCurrency: fleaCurrency };
                 });
 
                 const craftDuration = Math.floor(
@@ -233,6 +251,7 @@ function CraftTable({
 
                 let fleaFeeSingle = 0;
                 let fleaFeeTotal = 0;
+                let soldOnFlea = false;
                 let fleaPriceToUse = craftRewardItem[averagePrices === true ? "avg24hPrice" : "lastLowPrice"];
                 if (fleaPriceToUse === 0) {
                     fleaPriceToUse = craftRewardItem.lastLowPrice;
@@ -265,6 +284,7 @@ function CraftTable({
                         tradeData.reward.sellValue = fleaPriceToUse;
 
                         tradeData.reward.sellTo = t("Flea Market");
+                        soldOnFlea = true;
                     } else {
                         fleaFeeSingle = 0;
                         fleaFeeTotal = 0;
@@ -276,6 +296,17 @@ function CraftTable({
                 if (craftRewardItem.priceCustom) {
                     tradeData.reward.sellValue = craftRewardItem.priceCustom;
                     tradeData.reward.sellType = "custom";
+                } else if (soldOnFlea && fleaCurrency !== "RUB") {
+                    // show the flea market sell price in the selected flea currency
+                    // profit is still calculated in rubles
+                    const fleaPrices = getItemFleaPrices(craftRewardItem, fleaCurrency);
+                    const displayValue =
+                        fleaPrices?.[averagePrices === true ? "avg24hPrice" : "lastLowPrice"] ||
+                        fleaPrices?.lastLowPrice;
+                    if (displayValue) {
+                        tradeData.reward.sellDisplayValue = displayValue;
+                        tradeData.reward.sellCurrency = fleaCurrency;
+                    }
                 }
 
                 tradeData.profitParts = [
@@ -375,6 +406,7 @@ function CraftTable({
         useCraftIngredients,
         useBarterIngredients,
         availableOnFlea,
+        fleaCurrency,
     ]);
 
     const columns = useMemo(

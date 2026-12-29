@@ -3,6 +3,7 @@ import { z } from "zod";
 export const gameModeSchema = z.enum(["regular", "pve", "pvp-season"]);
 export const tarkovTrackerDomainSchema = z.enum(["tarkovtracker.io", "tarkovtracker.org"]);
 export const pmcFactionSchema = z.enum(["NONE", "USEC", "BEAR"]);
+export const fleaCurrencySchema = z.enum(["RUB", "USD", "EUR"]);
 
 // No upper bound: the level cap comes from live game data and can change with game updates.
 export const playerLevelSchema = z.number().int().min(1);
@@ -90,6 +91,8 @@ export const gameModeSettingsSchema = z.object({
     objectivesCompletionProgress: z.record(z.string(), nonnegativeIntegerSchema).catch({}),
     minDogtagLevel: storedPlayerLevelSchema.catch(1),
     hideDogtagBarters: z.boolean().catch(false),
+    // null uses the game mode's default flea market currency
+    fleaCurrency: fleaCurrencySchema.nullable().catch(null),
     ...traderLevelSchema.shape,
     ...stationLevelSchema.shape,
     ...skillLevelSchema.shape,
