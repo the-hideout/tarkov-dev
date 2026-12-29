@@ -280,6 +280,100 @@ function addElevation(item, popup) {
     }
 }
 
+// bosses that share a spawn point are stacked: the first visible boss shows a badge with the count,
+// and hovering (or tapping) it fans the other bosses out around it so each can be clicked
+const bossStackIconSize = 28;
+const bossStackPopupOffset = [0, 7]; // Leaflet's default popup offset
+const bossStackCollapseDelay = 250;
+
+function layoutBossStack(stack) {
+    const visible = stack.members.filter((marker) => marker._icon);
+    if (visible.length < 2) {
+        stack.expanded = false;
+    }
+    const others = visible.length - 1;
+    // keep neighbouring icons from overlapping when there are many bosses around the circle
+    const radius = Math.round(
+        others > 2 ? Math.max(34, (bossStackIconSize + 4) / (2 * Math.sin(Math.PI / others))) : 34,
+    );
+    visible.forEach((marker, index) => {
+        const icon = marker._icon;
+        const primary = index === 0;
+        let dx = 0;
+        let dy = 0;
+        if (!primary && stack.expanded) {
+            const angle = -Math.PI / 2 + ((index - 1) * 2 * Math.PI) / others;
+            dx = Math.round(Math.cos(angle) * radius);
+            dy = Math.round(Math.sin(angle) * radius);
+        }
+        icon.classList.toggle("boss-stack-primary", primary);
+        icon.classList.toggle("boss-stack-hidden", !primary && !stack.expanded);
+        icon.classList.toggle("boss-stack-expanded", stack.expanded);
+        icon.style.setProperty("--boss-stack-radius", `${radius}px`);
+        const inner = icon.querySelector(".boss-stack-icon");
+        if (inner) {
+            inner.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
+        }
+        const badge = icon.querySelector(".boss-stack-badge");
+        if (badge) {
+            badge.textContent = primary && visible.length > 1 ? String(visible.length) : "";
+        }
+        const popup = marker.getPopup();
+        if (popup) {
+            popup.options.offset = L.point(bossStackPopupOffset[0] + dx, bossStackPopupOffset[1] + dy);
+        }
+        // raise the fanned out bosses above nearby markers, and above the first boss and its backdrop
+        // even when riseOnHover lifts the first boss by its riseOffset
+        marker.setZIndexOffset(stack.expanded ? (primary ? 10000 : 20000) : 0);
+    });
+}
+
+function expandBossStack(stack) {
+    clearTimeout(stack.collapseTimer);
+    if (stack.expanded || stack.members.filter((marker) => marker._icon).length < 2) {
+        return;
+    }
+    stack.expanded = true;
+    layoutBossStack(stack);
+}
+
+function collapseBossStack(stack) {
+    clearTimeout(stack.collapseTimer);
+    if (!stack.expanded) {
+        return;
+    }
+    stack.expanded = false;
+    stack.members.forEach((marker) => marker.closePopup());
+    layoutBossStack(stack);
+}
+
+function scheduleBossStackCollapse(stack) {
+    clearTimeout(stack.collapseTimer);
+    stack.collapseTimer = setTimeout(() => {
+        // stay open while the popup of one of the bosses is showing
+        if (stack.hovered || stack.members.some((marker) => marker.isPopupOpen())) {
+            return;
+        }
+        collapseBossStack(stack);
+    }, bossStackCollapseDelay);
+}
+
+function addMarkerToBossStack(stack, marker) {
+    stack.members.push(marker);
+    marker.on("add remove", () => layoutBossStack(stack));
+    marker.on("mouseover", () => {
+        stack.hovered = true;
+        expandBossStack(stack);
+    });
+    marker.on("mouseout", () => {
+        stack.hovered = false;
+        scheduleBossStackCollapse(stack);
+    });
+    // touch screens have no hover, so a tap opens the stack too
+    marker.on("click", () => expandBossStack(stack));
+    marker.on("popupclose", () => scheduleBossStackCollapse(stack));
+}
+
 function Map() {
     let { currentMap } = useParams();
     const [searchParams] = useSearchParams();
@@ -1346,6 +1440,13 @@ function Map() {
                 "bloodhound": L.layerGroup(),
             };
             const bossSpawnLayers = {};
+            const bossStacks = [];
+            // close any open boss stacks when the map itself is clicked (or tapped)
+            if (map.collapseBossStacks) {
+                map.off("click", map.collapseBossStacks);
+            }
+            map.collapseBossStacks = () => bossStacks.forEach(collapseBossStack);
+            map.on("click", map.collapseBossStacks);
             // in PvE the game spawns AI PMC squads through boss waves, so the API lists them as bosses;
             // they roam the whole map, so their spawn points are left out
             const aiPmcKeys = ["bear", "usec"];
@@ -1433,29 +1534,36 @@ function Map() {
                     spawnIcon.popupAnchor = [0, -24];
                 }
 
-                const popupContent = L.DomUtil.create("div");
-                if (spawn.categories.includes("boss") && bosses.length > 0) {
-                    const bossList = L.DomUtil.create("div", undefined, popupContent);
-                    for (const boss of bosses) {
-                        if (!categories[`spawn_${boss.normalizedName}`]) {
-                            categories[`spawn_${boss.normalizedName}`] = boss.name;
-                        }
-                        if (bossList.childNodes.length > 0) {
-                            const comma = L.DomUtil.create("span", undefined, bossList);
-                            comma.textContent = ", ";
-                        }
-                        bossList.append(
-                            getReactLink(
-                                `/boss/${boss.normalizedName}`,
-                                `${boss.name} (${Math.round(boss.spawnChance * 100)}%)`,
-                            ),
-                        );
+                for (const boss of bosses) {
+                    if (!categories[`spawn_${boss.normalizedName}`]) {
+                        categories[`spawn_${boss.normalizedName}`] = boss.name;
                     }
-                } else {
-                    const spawnDiv = L.DomUtil.create("div", undefined, popupContent);
-                    spawnDiv.textContent = categories[`spawn_${spawnType}`];
                 }
-                addElevation(spawn, popupContent);
+
+                // each boss's marker gets a popup naming only that boss
+                const createPopupContent = (popupBosses) => {
+                    const content = L.DomUtil.create("div");
+                    if (spawn.categories.includes("boss") && popupBosses.length > 0) {
+                        const bossList = L.DomUtil.create("div", undefined, content);
+                        for (const boss of popupBosses) {
+                            if (bossList.childNodes.length > 0) {
+                                const comma = L.DomUtil.create("span", undefined, bossList);
+                                comma.textContent = ", ";
+                            }
+                            bossList.append(
+                                getReactLink(
+                                    `/boss/${boss.normalizedName}`,
+                                    `${boss.name} (${Math.round(boss.spawnChance * 100)}%)`,
+                                ),
+                            );
+                        }
+                    } else {
+                        const spawnDiv = L.DomUtil.create("div", undefined, content);
+                        spawnDiv.textContent = categories[`spawn_${spawnType}`];
+                    }
+                    addElevation(spawn, content);
+                    return content;
+                };
 
                 const createSpawnMarker = (content, icon = spawnIcon) => {
                     const marker = L.marker(pos(spawn.position), {
@@ -1474,34 +1582,44 @@ function Map() {
 
                 if (bosses.length > 0) {
                     // one marker per boss so each boss can be toggled on its own layer
-                    bosses.forEach((boss, index) => {
+                    const bossStack = bosses.length > 1 ? { members: [], expanded: false, hovered: false } : null;
+                    if (bossStack) {
+                        bossStacks.push(bossStack);
+                    }
+                    bosses.forEach((boss) => {
                         if (!bossSpawnLayers[boss.normalizedName]) {
                             bossSpawnLayers[boss.normalizedName] = { name: boss.name, layer: L.layerGroup() };
                         }
                         let bossIcon = spawnIcon;
                         if (boss.imagePortraitLink) {
-                            // the boss's face in a circle; bosses sharing a point are fanned out so all can be seen
-                            const iconSize = 28;
-                            const shift = (index - (bosses.length - 1) / 2) * 20;
-                            bossIcon = L.divIcon({
-                                html: `<img src="${boss.imagePortraitLink}" alt="" />`,
-                                className: "boss-portrait-marker",
-                                iconSize: [iconSize, iconSize],
-                                iconAnchor: [iconSize / 2 - shift, iconSize / 2],
-                                popupAnchor: [shift, -iconSize / 2],
-                            });
                             bossSpawnLayers[boss.normalizedName].image = boss.imagePortraitLink;
                         } else if (spawnType !== "boss") {
                             // bosses with their own marker icon show it in the layer list
                             bossSpawnLayers[boss.normalizedName].image =
                                 `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`;
                         }
-                        createSpawnMarker(popupContent.cloneNode(true), bossIcon).addTo(
-                            bossSpawnLayers[boss.normalizedName].layer,
-                        );
+                        if (boss.imagePortraitLink || bossStack) {
+                            // the boss's face in a circle, or the plain boss icon when there's no portrait
+                            const image =
+                                boss.imagePortraitLink ||
+                                `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`;
+                            const iconSize = boss.imagePortraitLink ? bossStackIconSize : 24;
+                            bossIcon = L.divIcon({
+                                html: `<div class="boss-stack-icon"><img src="${image}" alt="" /><span class="boss-stack-badge"></span></div>`,
+                                className: `boss-stack-marker${boss.imagePortraitLink ? " boss-portrait-marker" : ""}`,
+                                iconSize: [iconSize, iconSize],
+                                iconAnchor: [iconSize / 2, iconSize / 2],
+                                popupAnchor: [0, -iconSize / 2],
+                            });
+                        }
+                        const marker = createSpawnMarker(createPopupContent([boss]), bossIcon);
+                        if (bossStack) {
+                            addMarkerToBossStack(bossStack, marker);
+                        }
+                        marker.addTo(bossSpawnLayers[boss.normalizedName].layer);
                     });
                 } else {
-                    createSpawnMarker(popupContent).addTo(spawnLayers[spawnType]);
+                    createSpawnMarker(createPopupContent(bosses)).addTo(spawnLayers[spawnType]);
                 }
 
                 checkMarkerBounds(spawn.position, markerBoundsRef.current);
