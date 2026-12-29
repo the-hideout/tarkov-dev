@@ -1652,9 +1652,10 @@ function Map() {
                     return content;
                 };
 
-                const createSpawnMarker = (content, icon = spawnIcon) => {
+                const createSpawnMarker = (content, icon = spawnIcon, title = undefined) => {
                     const marker = L.marker(pos(spawn.position), {
                         icon,
+                        title,
                         position: spawn.position,
                         riseOnHover: true,
                     });
@@ -1707,7 +1708,12 @@ function Map() {
                                 popupAnchor: [0, -iconSize / 2],
                             });
                         }
-                        const marker = createSpawnMarker(createPopupContent([boss]), bossIcon);
+                        // name and spawn chance on hover, without needing a click
+                        const marker = createSpawnMarker(
+                            createPopupContent([boss]),
+                            bossIcon,
+                            `${boss.name} (${Math.round(boss.spawnChance * 100)}%)`,
+                        );
                         if (bossStack) {
                             // what the collapsed stack's pie shows for this boss
                             marker.bossStackSlice = {
