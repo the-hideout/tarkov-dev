@@ -518,7 +518,7 @@ img.popup-item {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    border: 2px solid #d94a4a;
+    border: 2px solid var(--boss-outline, #d94a4a);
     box-sizing: border-box;
     object-fit: cover;
     background-color: #1b1b1b;
@@ -576,6 +576,47 @@ img.popup-item {
     box-sizing: border-box;
 }
 
+/* collapsed stack: a pie of every visible boss's portrait, ringed by each boss's outline colour */
+.boss-stack-icon.boss-stack-has-pie > img {
+    visibility: hidden;
+}
+
+.boss-stack-pie {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 3px #000;
+}
+
+.boss-stack-pie-slices {
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    overflow: hidden;
+    background-color: #1b1b1b;
+}
+
+.boss-stack-pie-slice {
+    position: absolute;
+    inset: 0;
+}
+
+/* overrides the bordered portrait style the slices would otherwise pick up from .boss-portrait-marker img */
+.boss-stack-marker .boss-stack-pie-slice img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    object-fit: cover;
+}
+
+.boss-stack-marker .boss-stack-pie-slice img.no-portrait {
+    object-fit: contain;
+}
+
 .boss-stack-badge {
     position: absolute;
     top: -5px;
@@ -603,6 +644,7 @@ img.popup-item {
 .control-item-image[src*="-portrait"] {
     width: 16px;
     height: 16px;
+    box-sizing: border-box;
     border-radius: 50%;
     object-fit: cover;
 }

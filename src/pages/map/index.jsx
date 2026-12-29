@@ -280,11 +280,82 @@ function addElevation(item, popup) {
     }
 }
 
+// each boss gets its own outline colour, derived from a hash of its id so the same boss always has the
+// same colour on every map without new bosses needing a colour assigned by hand
+function bossOutlineColor(bossId) {
+    // 32-bit FNV-1a
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < bossId.length; i++) {
+        hash ^= bossId.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    // finalize (murmur3 fmix32) so ids that differ by a character or two still land far apart
+    hash ^= hash >>> 16;
+    hash = Math.imul(hash, 0x85ebca6b);
+    hash ^= hash >>> 13;
+    hash = Math.imul(hash, 0xc2b2ae35);
+    hash ^= hash >>> 16;
+    hash >>>= 0;
+    const hue = hash % 360;
+    // a few lightness steps so bosses with similar hues are still told apart
+    const lightness = [50, 62, 74][Math.floor(hash / 360) % 3];
+    return `hsl(${hue} 80% ${lightness}%)`;
+}
+
 // bosses that share a spawn point are stacked: the first visible boss shows a badge with the count,
 // and hovering (or tapping) it fans the other bosses out around it so each can be clicked
 const bossStackIconSize = 28;
 const bossStackPopupOffset = [0, 7]; // Leaflet's default popup offset
 const bossStackCollapseDelay = 250;
+
+// the collapsed stack's icon: a pie with a wedge of each visible boss's portrait, ringed by their colours
+function renderBossStackPie(inner, members) {
+    let pie = inner.querySelector(".boss-stack-pie");
+    if (members.length < 2) {
+        pie?.remove();
+        inner.classList.remove("boss-stack-has-pie");
+        return;
+    }
+    const signature = members.map((marker) => marker.bossStackSlice.key).join(",");
+    inner.classList.add("boss-stack-has-pie");
+    if (pie?.dataset.signature === signature) {
+        return;
+    }
+    pie?.remove();
+    pie = L.DomUtil.create("div", "boss-stack-pie");
+    pie.dataset.signature = signature;
+    inner.prepend(pie);
+
+    const sliceAngle = 360 / members.length;
+    // the ring: one arc in each boss's colour, starting at the top and going clockwise like the wedges
+    const stops = members.map((marker, index) => {
+        const color = marker.bossStackSlice.color || "#d94a4a";
+        return `${color} ${index * sliceAngle}deg ${(index + 1) * sliceAngle}deg`;
+    });
+    pie.style.background = `conic-gradient(${stops.join(", ")})`;
+
+    const slices = L.DomUtil.create("div", "boss-stack-pie-slices", pie);
+    members.forEach((marker, index) => {
+        const start = index * sliceAngle;
+        const end = start + sliceAngle;
+        // the wedge, with points around its arc well outside the circle, which the round container then trims
+        const points = ["50% 50%"];
+        const steps = Math.max(1, Math.ceil(sliceAngle / 30));
+        for (let step = 0; step <= steps; step++) {
+            const angle = ((start + ((end - start) * step) / steps) * Math.PI) / 180;
+            points.push(`${50 + 75 * Math.sin(angle)}% ${50 - 75 * Math.cos(angle)}%`);
+        }
+        const wedge = L.DomUtil.create("div", "boss-stack-pie-slice", slices);
+        wedge.style.clipPath = `polygon(${points.join(", ")})`;
+        const image = L.DomUtil.create("img", undefined, wedge);
+        image.src = marker.bossStackSlice.image;
+        image.alt = "";
+        if (!marker.bossStackSlice.portrait) {
+            image.classList.add("no-portrait");
+        }
+        // every portrait stays centred on the whole icon, so the wedges read as one face split between the bosses
+    });
+}
 
 function layoutBossStack(stack) {
     const visible = stack.members.filter((marker) => marker._icon);
@@ -313,6 +384,8 @@ function layoutBossStack(stack) {
         const inner = icon.querySelector(".boss-stack-icon");
         if (inner) {
             inner.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
+            // once fanned out, the first boss shows just its own portrait again
+            renderBossStackPie(inner, primary && !stack.expanded ? visible : []);
         }
         const badge = icon.querySelector(".boss-stack-badge");
         if (badge) {
@@ -850,14 +923,15 @@ function Map() {
     );
 
     const addLayer = useCallback(
-        (layer, layerKey, groupKey, layerName, imageUrl, parent) => {
+        // extraOptions: more layer control options, such as a parent layer or an imageStyle for the legend image
+        (layer, layerKey, groupKey, layerName, imageUrl, extraOptions) => {
             /*for (const layerId in layer._layers) {
             const l = layer._layers[layerId];
             l.options.layerKey = layerKey;
             l.options.groupKey = groupKey;
         };*/
             layer.key = layerKey;
-            const layerOptions = { ...getLayerOptions(layerKey, groupKey, layerName, imageUrl), ...parent };
+            const layerOptions = { ...getLayerOptions(layerKey, groupKey, layerName, imageUrl), ...extraOptions };
             if (!layerOptions.layerHidden) {
                 layer.addTo(mapRef.current);
             }
@@ -1452,6 +1526,19 @@ function Map() {
             const aiPmcKeys = ["bear", "usec"];
             const mapBosses = mapData.bosses.filter((boss) => !aiPmcKeys.includes(boss.normalizedName));
             const hasAiPmcs = mapBosses.length < mapData.bosses.length;
+            // some bosses come under more than one id (e.g. Rogues), but they share one layer, so the
+            // layer's colour comes from the lowest of those ids to keep its markers and legend entry alike
+            const bossColors = {};
+            const bossColorIds = {};
+            for (const boss of mapBosses) {
+                const current = bossColorIds[boss.normalizedName];
+                if (boss.id && (!current || boss.id < current)) {
+                    bossColorIds[boss.normalizedName] = boss.id;
+                }
+            }
+            for (const [bossKey, bossId] of Object.entries(bossColorIds)) {
+                bossColors[bossKey] = bossOutlineColor(bossId);
+            }
             for (const spawn of mapData.spawns) {
                 if (!positionIsInBounds(spawn.position)) {
                     continue;
@@ -1593,6 +1680,10 @@ function Map() {
                         let bossIcon = spawnIcon;
                         if (boss.imagePortraitLink) {
                             bossSpawnLayers[boss.normalizedName].image = boss.imagePortraitLink;
+                            if (bossColors[boss.normalizedName]) {
+                                bossSpawnLayers[boss.normalizedName].imageStyle =
+                                    `border: 2px solid ${bossColors[boss.normalizedName]}`;
+                            }
                         } else if (spawnType !== "boss") {
                             // bosses with their own marker icon show it in the layer list
                             bossSpawnLayers[boss.normalizedName].image =
@@ -1603,9 +1694,13 @@ function Map() {
                             const image =
                                 boss.imagePortraitLink ||
                                 `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`;
-                            const iconSize = boss.imagePortraitLink ? bossStackIconSize : 24;
+                            // stacked bosses share one size so the collapsed pie fits whichever boss is first
+                            const iconSize = boss.imagePortraitLink || bossStack ? bossStackIconSize : 24;
+                            const outlineStyle = bossColors[boss.normalizedName]
+                                ? ` style="--boss-outline: ${bossColors[boss.normalizedName]}"`
+                                : "";
                             bossIcon = L.divIcon({
-                                html: `<div class="boss-stack-icon"><img src="${image}" alt="" /><span class="boss-stack-badge"></span></div>`,
+                                html: `<div class="boss-stack-icon"${outlineStyle}><img src="${image}" alt="" /><span class="boss-stack-badge"></span></div>`,
                                 className: `boss-stack-marker${boss.imagePortraitLink ? " boss-portrait-marker" : ""}`,
                                 iconSize: [iconSize, iconSize],
                                 iconAnchor: [iconSize / 2, iconSize / 2],
@@ -1614,6 +1709,15 @@ function Map() {
                         }
                         const marker = createSpawnMarker(createPopupContent([boss]), bossIcon);
                         if (bossStack) {
+                            // what the collapsed stack's pie shows for this boss
+                            marker.bossStackSlice = {
+                                key: boss.normalizedName,
+                                image:
+                                    boss.imagePortraitLink ||
+                                    `${process.env.PUBLIC_URL}/maps/interactive/spawn_${spawnType}.png`,
+                                portrait: Boolean(boss.imagePortraitLink),
+                                color: bossColors[boss.normalizedName],
+                            };
                             addMarkerToBossStack(bossStack, marker);
                         }
                         marker.addTo(bossSpawnLayers[boss.normalizedName].layer);
@@ -1651,14 +1755,10 @@ function Map() {
                         parentCollapsed: Boolean(mapSettingsRef.current.collapsedGroups?.includes("spawn_boss")),
                     };
                     for (const [bossKey, bossLayer] of bossEntries) {
-                        addLayer(
-                            bossLayer.layer,
-                            `spawn_boss_${bossKey}`,
-                            "Spawns",
-                            bossLayer.name,
-                            bossLayer.image,
-                            bossParent,
-                        );
+                        addLayer(bossLayer.layer, `spawn_boss_${bossKey}`, "Spawns", bossLayer.name, bossLayer.image, {
+                            ...bossParent,
+                            imageStyle: bossLayer.imageStyle,
+                        });
                     }
                     continue;
                 }
