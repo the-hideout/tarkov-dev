@@ -717,14 +717,6 @@ function Map() {
             })
             .addTo(map);
         map.settingsControl.on("settingChanged", (e) => {
-            if (e.settingName === "showOnlyActiveTasks") {
-                if (e.settingValue) {
-                    map._container.classList.add("only-active-quest-markers");
-                } else {
-                    map._container.classList.remove("only-active-quest-markers");
-                }
-                map.searchControl?.setOnlyActiveTasks(e.settingValue);
-            }
             if (e.settingName === "expandMapLegend") {
                 layerControl.setCollapse(!e.settingValue);
             }
@@ -785,7 +777,6 @@ function Map() {
                 hideAllButtonText: tMaps("None"),
                 collapsed: !mapSettingsRef.current.expandSearch,
                 hiddenTasks: mapSettingsRef.current.hiddenTasks,
-                onlyActiveTasks: mapSettingsRef.current.showOnlyActiveTasks,
             })
             .addTo(map);
 
@@ -868,19 +859,15 @@ function Map() {
     }, [quests]);
 
     useEffect(() => {
-        if (!mapRef.current?.settingsControl?.container) {
-            return;
-        }
-        if (settings.useTarkovTracker) {
-            mapRef.current.settingsControl.container.style.display = "";
-            mapSettingsRef.current.showOnlyActiveTasks =
-                mapRef.current.settingsControl.container.querySelector("#only-active-quest-markers").checked;
-        } else {
-            mapRef.current.settingsControl.container.style.display = "none";
-            mapSettingsRef.current.showOnlyActiveTasks = false;
-        }
-        updateSavedMapSettings();
-    }, [settings, updateSavedMapSettings]);
+        mapRef.current?.settingsControl?.setActiveTasksSettingVisible(settings.useTarkovTracker);
+    }, [settings.useTarkovTracker]);
+
+    // active tasks are only known when using TarkovTracker, so the saved setting is ignored without it
+    const showOnlyActiveTasks = settings.useTarkovTracker && savedMapSettings.showOnlyActiveTasks;
+
+    useEffect(() => {
+        mapRef.current?.searchControl?.setOnlyActiveTasks(showOnlyActiveTasks);
+    }, [showOnlyActiveTasks]);
 
     const categories = useMemo(() => {
         return {
@@ -2634,7 +2621,7 @@ function Map() {
             key="seo-wrapper"
         />,
         <div
-            className={`display-wrapper map-page${savedMapSettings.showOnlyActiveTasks ? " only-active-quest-markers" : ""}`}
+            className={`display-wrapper map-page${showOnlyActiveTasks ? " only-active-quest-markers" : ""}`}
             key="map-wrapper"
         >
             {mapData.projection !== "interactive" && [
