@@ -60,12 +60,18 @@ L.Control.MapSearch = L.Control.extend({
         resetSearch.innerHTML = "X";
         resetSearch.type = "button";
 
-        const markers = {
-            objectiveMarkers: [],
-            nonObjectiveMarkers: [],
-            itemAndContainerMarkers: [],
-            allMarkers: [],
-        };
+        this._searchTerms = [];
+        // Leaflet creates a new icon whenever a marker is added to the map (e.g. when its layer is toggled),
+        // so the task filter and active search need to be applied to markers as they're added
+        map.on("layeradd", (e) => {
+            const { questId } = e.layer.options;
+            if (questId) {
+                e.layer.getElement?.()?.classList.toggle("hidden-task", this.hiddenTasks.has(questId));
+            }
+            if (this._searchTerms.length > 0 && Object.values(map._targets).includes(e.layer)) {
+                this._applySearch(e.layer);
+            }
+        });
 
         resetSearch.addEventListener("click", () => {
             searchBar.value = "";
@@ -84,84 +90,19 @@ L.Control.MapSearch = L.Control.extend({
                 this._searchLink.dataset.badge = inputValue;
 
                 // Split the input into multiple search terms and filter out empty strings
-                const searchTerms = inputValue
+                const hadSearch = this._searchTerms.length > 0;
+                this._searchTerms = inputValue
                     .split(",")
                     .map((term) => term.trim().toLowerCase())
                     .filter((term) => term.length > 0);
 
-                if (searchTerms.length === 0) {
+                const markers = Object.values(map._targets);
+                if (this._searchTerms.length > 0) {
+                    markers.forEach((marker) => this._applySearch(marker));
+                } else if (hadSearch) {
                     // Reset markers if no valid search terms are provided
-                    markers.allMarkers.forEach((marker) => {
-                        if ("getElement" in marker && !("_bounds" in marker)) {
-                            const element = marker.getElement();
-                            if (!element) {
-                                return;
-                            }
-                            element.classList.remove("not-shown");
-                            element.classList.remove("pulse");
-                        }
-                    });
-                    return;
+                    markers.forEach((marker) => this._clearSearch(marker));
                 }
-
-                // Reassign all markers to prevent layer toggles leading to bugs while toggling layers after a search
-                markers.allMarkers = Object.values(map._targets);
-
-                // #region Quest Searching
-                const foundQuest = this.options.quests.filter((quest) =>
-                    searchTerms.some((term) => quest.name.toLowerCase().includes(term)),
-                );
-
-                const { objectiveMarkers, nonObjectiveMarkers } = markers.allMarkers.reduce(
-                    (acc, marker) => {
-                        if (foundQuest.some((quest) => quest.id === marker.options.questId)) {
-                            acc.objectiveMarkers.push(marker);
-                        } else if (marker.options.markerType !== "playerPosition") {
-                            acc.nonObjectiveMarkers.push(marker);
-                        }
-
-                        return acc;
-                    },
-                    { objectiveMarkers: [], nonObjectiveMarkers: [] },
-                );
-
-                markers.objectiveMarkers = objectiveMarkers;
-                markers.nonObjectiveMarkers = nonObjectiveMarkers;
-
-                markers.objectiveMarkers.forEach((marker) => {
-                    if ("getElement" in marker) {
-                        marker.getElement().classList.add("pulse");
-                        marker.getElement().classList.remove("not-shown");
-                    }
-                });
-
-                markers.nonObjectiveMarkers.forEach((marker) => {
-                    if ("getElement" in marker) {
-                        marker.getElement().classList.add("not-shown");
-                        marker.getElement().classList.remove("pulse");
-                    }
-                });
-                // #endregion
-
-                // #region Item, Containers, and General Searching
-                markers.itemAndContainerMarkers = [
-                    ...markers.allMarkers.filter((marker) =>
-                        searchTerms.some((term) => marker.options.title?.toLowerCase().includes(term)),
-                    ),
-                    ...markers.allMarkers.filter((marker) =>
-                        searchTerms.some((term) =>
-                            marker.options?.items?.some((item) => item.toLowerCase().includes(term)),
-                        ),
-                    ),
-                ];
-
-                markers.itemAndContainerMarkers.forEach((marker) => {
-                    if ("getElement" in marker) {
-                        marker.getElement().classList.add("pulse");
-                        marker.getElement().classList.remove("not-shown");
-                    }
-                });
-                // #endregion
             }, 300),
         );
 
@@ -258,6 +199,41 @@ L.Control.MapSearch = L.Control.extend({
         return wrapper;
     },
 
+    _matchesSearch: function (marker) {
+        const { questId, title, items } = marker.options;
+        const matches = (text) => {
+            const lowerText = text?.toLowerCase();
+            return this._searchTerms.some((term) => lowerText?.includes(term));
+        };
+        return (
+            matches(title) ||
+            Boolean(items?.some(matches)) ||
+            Boolean(questId && matches(this.options.quests?.find((quest) => quest.id === questId)?.name))
+        );
+    },
+
+    // highlights a marker if it matches the current search and hides it if it doesn't
+    _applySearch: function (marker) {
+        const element = marker.getElement?.();
+        if (!element) {
+            return;
+        }
+        const matched = this._matchesSearch(marker);
+        if (!matched && marker.options.markerType === "playerPosition") {
+            return;
+        }
+        element.classList.toggle("pulse", matched);
+        element.classList.toggle("not-shown", !matched);
+    },
+
+    _clearSearch: function (marker) {
+        // outlines are hidden by default, so they stay that way
+        if ("_bounds" in marker) {
+            return;
+        }
+        marker.getElement?.()?.classList.remove("not-shown", "pulse");
+    },
+
     _expand: function () {
         L.DomUtil.addClass(this._container, "leaflet-control-icon-search-expanded");
         this._form.style.height = null;
@@ -327,7 +303,7 @@ L.Control.MapSearch = L.Control.extend({
 
     setOnlyActiveTasks: function (onlyActive) {
         this.options.onlyActiveTasks = onlyActive;
-        this.setTasks(this.options.tasks);
+        this.setTasks(this.options.tasks ?? []);
     },
 
     setTasks: function (tasks) {

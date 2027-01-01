@@ -199,7 +199,8 @@ L.Control.GroupedLayers = L.Control.extend({
     _addLayer: function (layer, name, options) {
         options = { ...options };
         if (options.image) {
-            name = `<img src="${options.image}" class='control-item-image' /> ${name}`;
+            const style = options.imageStyle ? ` style="${options.imageStyle}"` : "";
+            name = `<img src="${options.image}" class='control-item-image'${style} /> ${name}`;
         }
 
         var _layer = {
