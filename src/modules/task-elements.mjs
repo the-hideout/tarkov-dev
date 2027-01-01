@@ -52,6 +52,38 @@ export function CustomizationReward(reward, items) {
     );
 }
 
+// a number of quests that must be completed from a set of quests
+export function QuestPool({ pool, quests, settings, t }) {
+    const poolQuests = pool.quests.map(({ id }) => quests.find((q) => q.id === id)).filter(Boolean);
+    if (poolQuests.length === 0) {
+        return null;
+    }
+    return (
+        <div>
+            <div>{t("Complete any {{questCount}} of these tasks:", { questCount: pool.value })}</div>
+            {poolQuests.map((quest) => {
+                let taskIcon = mdiClipboardList;
+                if (settings.failedQuests.includes(quest.id)) {
+                    taskIcon = mdiClipboardRemove;
+                } else if (settings.completedQuests.includes(quest.id)) {
+                    taskIcon = mdiClipboardCheck;
+                } else if (quest.active) {
+                    taskIcon = mdiClipboardPlay;
+                }
+                // some quests count as more than one toward the total
+                const weight = pool.weights?.[quest.id] ?? 1;
+                return (
+                    <div key={`pool-task-${quest.id}`}>
+                        <Icon path={taskIcon} size={1} className="icon-with-text" />
+                        <Link to={`/task/${quest.normalizedName}`}>{quest.name}</Link>
+                        {weight > 1 && <span>{` (${t("counts as {{questCount}}", { questCount: weight })})`}</span>}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 export function TaskObjective({ objective, items, bosses, quests, traders, maps, handbook, settings, stations, t }) {
     let taskDetails = "";
     let mapQuery = "";
@@ -594,6 +626,9 @@ export function TaskObjective({ objective, items, bosses, quests, traders, maps,
                 </span>
             </>
         );
+    }
+    if (objective.type === "questPool") {
+        taskDetails = <QuestPool pool={objective} quests={quests} settings={settings} t={t} />;
     }
     if (objective.type === "traderLevel") {
         const trader = traders.find((t) => t.id === objective.trader.id);
