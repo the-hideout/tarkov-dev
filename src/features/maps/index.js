@@ -183,6 +183,7 @@ export const useMapImages = () => {
                 imageThumb: `/maps/${imageData.key}_thumb.jpg`,
                 bosses: apiData?.bosses.map((bossSpawn) => {
                     return {
+                        id: bossSpawn.id,
                         name: bossSpawn.name,
                         normalizedName: bossSpawn.normalizedName,
                         imagePortraitLink: bossSpawn.imagePortraitLink,
