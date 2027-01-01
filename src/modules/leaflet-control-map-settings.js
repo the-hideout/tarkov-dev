@@ -90,6 +90,7 @@ L.Control.MapSettings = L.Control.extend({
 
         // show only active quests setting
         const activeQuestMarkersDiv = L.DomUtil.create("div", `${className}-setting-container`, form);
+        this._activeTasksSetting = activeQuestMarkersDiv;
 
         const activeQuestMarkersLabel = L.DomUtil.create("label", undefined, activeQuestMarkersDiv);
         activeQuestMarkersLabel.setAttribute("for", "showOnlyActiveTasks");
@@ -189,6 +190,10 @@ L.Control.MapSettings = L.Control.extend({
 
     off: function (eventType, listener, options) {
         this._eventTarget.removeEventListener(eventType, listener, options);
+    },
+
+    setActiveTasksSettingVisible: function (visible) {
+        this._activeTasksSetting.style.display = visible ? "" : "none";
     },
 
     _onSettingChanged: function (e) {
