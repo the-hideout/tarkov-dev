@@ -122,6 +122,19 @@ export const selectQuestsWithActive = createSelector(
                         return false;
                     }
                 }
+                for (const pool of quest.otherRequirements.filter((req) => req.type === "questPool")) {
+                    if (pool.quests.length === 0) {
+                        // the pool's quests are unknown, so it can't be checked
+                        continue;
+                    }
+                    // some quests count as more than one toward the total
+                    const completedCount = pool.quests
+                        .filter((q) => questStatus.complete(q.id))
+                        .reduce((total, q) => total + (pool.weights?.[q.id] ?? 1), 0);
+                    if (completedCount < pool.value) {
+                        return false;
+                    }
+                }
                 for (const req of quest.traderRequirements.filter((req) => req.requirementType === "level")) {
                     const trader = traders.find((t) => t.id === req.trader.id);
                     if (!trader) {

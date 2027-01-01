@@ -941,7 +941,8 @@ function Map() {
 
     const focusOnPoi = (id) => {
         for (const marker of Object.values(mapRef.current._layers)) {
-            if (marker.options.id !== id) {
+            // lock markers use their key's id, so an individual lock is found by its lockId
+            if (marker.options.id !== id && marker.options.lockId !== id) {
                 continue;
             }
             mapRef.current.flyTo(pos(marker.options.position));
@@ -2370,6 +2371,27 @@ function Map() {
         //add locks
         if (mapData.locks.length > 0) {
             const locks = L.layerGroup();
+            const getLockImage = (lock) => (lock.lockType === "doorBlocker" ? "door_blocker" : "lock");
+            const addLockLinks = (popupContent, label, linkedLocks) => {
+                const links = [];
+                for (const linkedLock of linkedLocks) {
+                    const linkedKey = items.find((i) => i.id === linkedLock.key.id);
+                    if (!linkedKey) {
+                        // locks without a known key have no marker to link to
+                        continue;
+                    }
+                    const linkElement = getPoiLinkElement(linkedLock.id, getLockImage(linkedLock));
+                    const nameElement = L.DomUtil.create("strong", undefined, linkElement);
+                    nameElement.textContent = linkedKey.name;
+                    links.push(linkElement);
+                }
+                if (links.length === 0) {
+                    return;
+                }
+                const labelElement = L.DomUtil.create("div", undefined, popupContent);
+                labelElement.textContent = `${label}:`;
+                popupContent.append(...links);
+            };
             for (const lock of mapData.locks) {
                 const key = items.find((i) => i.id === lock.key.id);
                 if (!key) {
@@ -2382,7 +2404,7 @@ function Map() {
 
                 checkMarkerBounds(lock.position, markerBoundsRef.current);
                 const lockIcon = L.icon({
-                    iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/lock.png`,
+                    iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/${getLockImage(lock)}.png`,
                     iconSize: [24, 24],
                     popupAnchor: [0, -12],
                 });
@@ -2393,6 +2415,8 @@ function Map() {
                     lockTypeText = tMaps("Container");
                 } else if (lock.lockType === "trunk") {
                     lockTypeText = tMaps("Car Door or Trunk");
+                } else if (lock.lockType === "doorBlocker") {
+                    lockTypeText = tMaps("Door Blocker");
                 } else {
                     lockTypeText = tMaps("Lock");
                 }
@@ -2402,6 +2426,7 @@ function Map() {
                     position: lock.position,
                     title: `${tMaps("Lock")}: ${key.name}`,
                     id: key.id,
+                    lockId: lock.id,
                     riseOnHover: true,
                 });
 
@@ -2417,6 +2442,17 @@ function Map() {
                 const lockLink = getReactLink(`/item/${key.normalizedName}`, lockImage);
                 lockLink.append(`${key.name}`);
                 popupContent.append(lockLink);
+                // a door blocker's lock property is the id of the blocked door's own lock, if it has one
+                addLockLinks(
+                    popupContent,
+                    tMaps("Blocks opening of"),
+                    mapData.locks.filter((l) => l.id === lock.lock),
+                );
+                addLockLinks(
+                    popupContent,
+                    tMaps("Blocked by"),
+                    mapData.locks.filter((l) => l.lock === lock.id),
+                );
                 addElevation(lock, popupContent);
 
                 lockMarker.bindPopup(L.popup().setContent(popupContent));

@@ -10,7 +10,17 @@ class QuestsQuery extends APIQuery {
 
         const [questsData] = await Promise.all([this.apiRequest(`${gameMode}/tasks`, { lang: language })]);
 
+        const fixQuestPool = (obj) => {
+            if (obj.type !== "questPool") {
+                return;
+            }
+            obj.quests = obj.quests.map((id) => {
+                return { id };
+            });
+        };
+
         const fixObjective = (obj) => {
+            fixQuestPool(obj);
             obj.maps =
                 obj.maps?.map((id) => {
                     return {
@@ -173,6 +183,10 @@ class QuestsQuery extends APIQuery {
                 req.trader = {
                     id: req.trader,
                 };
+            }
+            task.otherRequirements ??= [];
+            for (const req of task.otherRequirements) {
+                fixQuestPool(req);
             }
             for (const nk of task.neededKeys ?? []) {
                 nk.map = { id: nk.map };

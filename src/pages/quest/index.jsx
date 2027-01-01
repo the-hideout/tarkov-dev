@@ -38,7 +38,7 @@ import useMapsData from "../../features/maps/index.js";
 import useHideoutData from "../../features/hideout/index.js";
 import { useBossesData } from "../../features/maps/index.js";
 
-import { TaskObjective, TaskRewards } from "../../modules/task-elements.mjs";
+import { QuestPool, TaskObjective, TaskRewards } from "../../modules/task-elements.mjs";
 
 import "./index.css";
 
@@ -301,7 +301,9 @@ function Quest() {
     );
 
     const previousTasks = useMemo(() => {
-        if (!currentQuest?.taskRequirements?.length > 0) {
+        const taskRequirements = currentQuest?.taskRequirements ?? [];
+        const questPools = currentQuest?.otherRequirements?.filter((req) => req.type === "questPool") ?? [];
+        if (taskRequirements.length === 0 && questPools.length === 0) {
             return "";
         }
         return (
@@ -309,7 +311,7 @@ function Quest() {
                 <h3>
                     <Icon path={mdiCheckBold} size={1} className="icon-with-text" /> {t("Prerequisite Tasks")}
                 </h3>
-                {currentQuest.taskRequirements.map((taskReq) => {
+                {taskRequirements.map((taskReq) => {
                     const task = quests.find((quest) => quest.id === taskReq.task.id);
                     if (!task) {
                         return null;
@@ -332,6 +334,9 @@ function Quest() {
                         </div>
                     );
                 })}
+                {questPools.map((pool) => (
+                    <QuestPool key={pool.id} pool={pool} quests={quests} settings={settings} t={t} />
+                ))}
             </div>
         );
     }, [currentQuest, quests, settings, t, getTaskStatusIcon]);
@@ -348,9 +353,29 @@ function Quest() {
                         (req.status.length === 2 && req.status.includes("complete") && req.status.includes("active"))),
             ),
         );
-        if (nextQuests.length === 0) {
+        // quests with a quest pool requirement that the current quest counts toward
+        const poolQuests = quests.filter(
+            (quest) =>
+                !nextQuests.includes(quest) &&
+                quest.otherRequirements?.some(
+                    (req) => req.type === "questPool" && req.quests.some((q) => q.id === currentQuest.id),
+                ),
+        );
+        if (nextQuests.length === 0 && poolQuests.length === 0) {
             return "";
         }
+        const getTaskIcon = (task) => {
+            if (settings.failedQuests.includes(task.id)) {
+                return mdiClipboardRemove;
+            }
+            if (settings.completedQuests.includes(task.id)) {
+                return mdiClipboardCheck;
+            }
+            if (task.active) {
+                return mdiClipboardPlay;
+            }
+            return mdiClipboardList;
+        };
         return (
             <div className="related-quests" key="next-tasks">
                 <h3>
@@ -364,22 +389,21 @@ function Quest() {
                             getTaskStatusIcon(s, { tooltip: t("This task {{taskStatus}}", { taskStatus: t(s) }) }),
                         );
                     }
-                    let taskIcon = mdiClipboardList;
-                    if (settings.failedQuests.includes(task.id)) {
-                        taskIcon = mdiClipboardRemove;
-                    } else if (settings.completedQuests.includes(task.id)) {
-                        taskIcon = mdiClipboardCheck;
-                    } else if (task.active) {
-                        taskIcon = mdiClipboardPlay;
-                    }
                     return (
                         <div key={`req-task-${task.id}`}>
-                            <Icon path={taskIcon} size={1} className="icon-with-text" />
+                            <Icon path={getTaskIcon(task)} size={1} className="icon-with-text" />
                             <Link to={`/task/${task.normalizedName}`}>{task.name}</Link>{" "}
                             <span className="class-status-list">{taskStatuses}</span>
                         </div>
                     );
                 })}
+                {poolQuests.length > 0 && <div>{t("Counts toward unlocking:")}</div>}
+                {poolQuests.map((task) => (
+                    <div key={`pool-task-${task.id}`}>
+                        <Icon path={getTaskIcon(task)} size={1} className="icon-with-text" />
+                        <Link to={`/task/${task.normalizedName}`}>{task.name}</Link>
+                    </div>
+                ))}
             </div>
         );
     }, [currentQuest, quests, settings, t, getTaskStatusIcon]);
